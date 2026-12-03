@@ -59,6 +59,12 @@ public static class ScopedControlJson
             case ScopedControlCommands.SetProductInfo:
                 ProductShape(Required(payload));
                 _ = ReadPayload<ProductInfo>(request); break;
+            case ScopedControlCommands.SoftwareTrigger:
+                Shape(Required(payload), "requestId", "jobId", "captureId");
+                RequireString(payload!.Value, "requestId");
+                RequireString(payload.Value, "jobId");
+                RequireString(payload.Value, "captureId");
+                _ = ReadPayload<SoftwareTriggerRequest>(request); break;
             default: throw new JsonException("Unknown scoped command.");
         }
     }

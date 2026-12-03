@@ -21,6 +21,25 @@ public sealed partial class VirexRestClient
     public Task<CommandResponse> SetOperationModeScopedAsync(ControlTarget target, SetOperationModeRequest request, CancellationToken cancellationToken = default) => SendScopedAsync(target, ScopedControlCommands.SetOperationMode, request ?? throw new ArgumentNullException(nameof(request)), cancellationToken);
     public Task<CommandResponse> SetProductInfoScopedAsync(ControlTarget target, ProductInfo info, CancellationToken cancellationToken = default) => SendScopedAsync(target, ScopedControlCommands.SetProductInfo, info ?? throw new ArgumentNullException(nameof(info)), cancellationToken);
 
+    public Task<CommandResponse> SoftwareTriggerScopedAsync(ControlTarget target, SoftwareTriggerRequest request, CancellationToken cancellationToken = default)
+    {
+        if (target?.IsValid != true) throw new ArgumentException("A valid exact control target is required.", nameof(target));
+        if (request is null) throw new ArgumentNullException(nameof(request));
+        var ownedTarget = target.Snapshot();
+        var ownedRequest = new SoftwareTriggerRequest { RequestId = request.RequestId, JobId = request.JobId, CaptureId = request.CaptureId };
+        return SendSupportedTriggerAsync(ownedTarget, ownedRequest, cancellationToken);
+    }
+
+    private async Task<CommandResponse> SendSupportedTriggerAsync(ControlTarget target, SoftwareTriggerRequest request, CancellationToken cancellationToken)
+    {
+        var catalog = await GetEventCatalogAsync(cancellationToken).ConfigureAwait(false);
+        if (catalog.AppId != target.AppId || catalog.InstanceId != target.InstanceId
+            || target.WorkspaceScope?.SameAs(catalog.WorkspaceScope) != true
+            || catalog.ControlCapabilities?.Contains(ScopedControlCommands.SoftwareTrigger, StringComparer.Ordinal) != true)
+            throw new NotSupportedException("The exact target does not advertise scoped software trigger.");
+        return await SendScopedAsync(target, ScopedControlCommands.SoftwareTrigger, request, cancellationToken).ConfigureAwait(false);
+    }
+
     private Task<CommandResponse> SendScopedAsync(ControlTarget target, string command, object? payload, CancellationToken cancellationToken, bool requireRemote = false)
     {
         if (target?.IsValid != true) throw new ArgumentException("A valid exact control target is required.", nameof(target));
