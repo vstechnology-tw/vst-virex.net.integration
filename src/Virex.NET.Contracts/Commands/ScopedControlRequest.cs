@@ -25,6 +25,14 @@ public static class ScopedControlCommands
     public const string Deinitialize = "Deinitialize";
     public const string SetOperationMode = "SetOperationMode";
     public const string SetProductInfo = "SetProductInfo";
+    public const string SoftwareTrigger = "SoftwareTrigger";
+}
+
+public sealed class SoftwareTriggerRequest
+{
+    public string RequestId { get; set; } = string.Empty;
+    public string JobId { get; set; } = string.Empty;
+    public string CaptureId { get; set; } = string.Empty;
 }
 
 /// <summary>Additive scoped-control envelope. Payload uses the existing command DTO, or null for bodyless commands.

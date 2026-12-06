@@ -9,6 +9,8 @@ public sealed class EventCatalog
     public string InstanceId { get; set; } = string.Empty;
     public WorkspaceScopeIdentity? WorkspaceScope { get; set; }
     public string[] Names { get; set; } = [];
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? ControlCapabilities { get; set; }
 }
 
 /// <summary>An object payload from an actual producer. Optional IDs describe its exact scope.</summary>
