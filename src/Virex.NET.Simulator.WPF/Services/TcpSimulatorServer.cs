@@ -88,6 +88,7 @@ public sealed class TcpSimulatorServer
             var explicitSubscription = false;
             var names = new HashSet<string>(StringComparer.Ordinal);
             WorkspaceScopeIdentity? pinnedScope = null;
+            var scopeChanges = 0;
             void WriteLegacy(string frame)
             {
                 lock (writer) if (!explicitSubscription) SafeWrite(writer, frame);
@@ -107,7 +108,57 @@ public sealed class TcpSimulatorServer
             void OnWorkspaceScopeChanged(object? sender, WorkspaceScopeIdentity scope)
             {
                 lock (writer)
+                {
+                    scopeChanges++;
                     if (pinnedScope is not null && !pinnedScope.SameAs(scope)) client.Dispose();
+                }
+            }
+            // The catalog cannot be read under the writer lock: event delivery takes the session event gate first.
+            // A switch between that read and the pin is detected here and the subscription is evaluated again.
+            bool TryApplySubscription(EventSubscriptionRequest subscription)
+            {
+                int observed;
+                lock (writer) observed = scopeChanges;
+                var catalog = _session.GetEventCatalog();
+                lock (writer)
+                {
+                    if (observed != scopeChanges) return false;
+                    explicitSubscription = true;
+                    var requested = subscription.Names;
+                    var unsubscribe = subscription.Type == "unsubscribeEvents";
+                    var code = string.IsNullOrWhiteSpace(subscription.RequestId) || requested is null || requested.Length == 0 || requested.Any(string.IsNullOrWhiteSpace)
+                        ? EventSubscriptionErrorCodes.InvalidPayload
+                        : requested.Distinct(StringComparer.Ordinal).Count() != requested.Length
+                            ? EventSubscriptionErrorCodes.DuplicateName
+                        : requested.Any(name => !catalog.Names.Contains(name, StringComparer.Ordinal))
+                            ? EventSubscriptionErrorCodes.UnknownName
+                        : !unsubscribe && requested.Any(names.Contains)
+                            ? EventSubscriptionErrorCodes.DuplicateName
+                        : unsubscribe && requested.Any(name => !names.Contains(name))
+                            ? EventSubscriptionErrorCodes.NotSubscribed
+                        : pinnedScope is not null && subscription.WorkspaceScope is not null &&
+                            !pinnedScope.SameAs(subscription.WorkspaceScope)
+                            ? EventSubscriptionErrorCodes.StaleWorkspaceScope
+                        : subscription.WorkspaceScope is { IsValid: false }
+                            ? EventSubscriptionErrorCodes.InvalidPayload
+                        : subscription.WorkspaceScope is not null &&
+                            !subscription.WorkspaceScope.SameAs(catalog.WorkspaceScope)
+                            ? EventSubscriptionErrorCodes.StaleWorkspaceScope : null;
+                    if (code is null)
+                    {
+                        foreach (var name in requested!) { if (unsubscribe) names.Remove(name); else names.Add(name); }
+                        if (!unsubscribe)
+                            pinnedScope ??= catalog.WorkspaceScope?.Snapshot();
+                    }
+                    SafeWrite(writer, ProtocolJson.Serialize(new EventSubscriptionResponse
+                    {
+                        RequestId = subscription.RequestId, Accepted = code is null, ErrorCode = code,
+                        AppId = catalog.AppId, InstanceId = catalog.InstanceId,
+                        WorkspaceScope = catalog.WorkspaceScope?.Snapshot(), ConnectionGeneration = generation,
+                        Names = names.OrderBy(x => x, StringComparer.Ordinal).ToArray(),
+                    }) + "\n");
+                }
+                return true;
             }
             var runActive = false;
             void OnStatus(object? sender, SystemStatus status)
@@ -158,44 +209,7 @@ public sealed class TcpSimulatorServer
 
                     if (TrySubscription(line, out var subscription))
                     {
-                        var catalog = _session.GetEventCatalog();
-                        lock (writer)
-                        {
-                            explicitSubscription = true;
-                            var requested = subscription.Names;
-                            var unsubscribe = subscription.Type == "unsubscribeEvents";
-                            var code = string.IsNullOrWhiteSpace(subscription.RequestId) || requested is null || requested.Length == 0 || requested.Any(string.IsNullOrWhiteSpace)
-                                ? EventSubscriptionErrorCodes.InvalidPayload
-                                : requested.Distinct(StringComparer.Ordinal).Count() != requested.Length
-                                    ? EventSubscriptionErrorCodes.DuplicateName
-                                : requested.Any(name => !catalog.Names.Contains(name, StringComparer.Ordinal))
-                                    ? EventSubscriptionErrorCodes.UnknownName
-                                : !unsubscribe && requested.Any(names.Contains)
-                                    ? EventSubscriptionErrorCodes.DuplicateName
-                                : unsubscribe && requested.Any(name => !names.Contains(name))
-                                    ? EventSubscriptionErrorCodes.NotSubscribed
-                                : pinnedScope is not null && subscription.WorkspaceScope is not null &&
-                                    !pinnedScope.SameAs(subscription.WorkspaceScope)
-                                    ? EventSubscriptionErrorCodes.StaleWorkspaceScope
-                                : subscription.WorkspaceScope is { IsValid: false }
-                                    ? EventSubscriptionErrorCodes.InvalidPayload
-                                : subscription.WorkspaceScope is not null &&
-                                    !subscription.WorkspaceScope.SameAs(catalog.WorkspaceScope)
-                                    ? EventSubscriptionErrorCodes.StaleWorkspaceScope : null;
-                            if (code is null)
-                            {
-                                foreach (var name in requested!) { if (unsubscribe) names.Remove(name); else names.Add(name); }
-                                if (!unsubscribe)
-                                    pinnedScope ??= catalog.WorkspaceScope?.Snapshot();
-                            }
-                            SafeWrite(writer, ProtocolJson.Serialize(new EventSubscriptionResponse
-                            {
-                                RequestId = subscription.RequestId, Accepted = code is null, ErrorCode = code,
-                                AppId = catalog.AppId, InstanceId = catalog.InstanceId,
-                                WorkspaceScope = catalog.WorkspaceScope?.Snapshot(), ConnectionGeneration = generation,
-                                Names = names.OrderBy(x => x, StringComparer.Ordinal).ToArray(),
-                            }) + "\n");
-                        }
+                        while (!TryApplySubscription(subscription)) { }
                         continue;
                     }
 

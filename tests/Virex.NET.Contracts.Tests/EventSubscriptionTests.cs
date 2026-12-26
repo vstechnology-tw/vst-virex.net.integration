@@ -273,6 +273,60 @@ public sealed class EventSubscriptionTests
         finally { await subscription.CloseAsync(); }
     }
 
+    [Fact]
+    public async Task SubscriptionRacingWorkspaceSwitchIsNeverAcceptedAndSilent()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        fixture.Session.ConfigureEvents("synthetic-app", ["custom.Alpha"]);
+        var silent = 0;
+        for (var round = 0; round < 30; round++)
+        {
+            using var socket = new TcpClient();
+            await socket.ConnectAsync("127.0.0.1", fixture.Client.Options.TcpPort);
+            using var reader = new StreamReader(socket.GetStream());
+            using var writer = new StreamWriter(socket.GetStream()) { AutoFlush = true };
+            await reader.ReadLineAsync(); await reader.ReadLineAsync();
+
+            // An unread oversized frame holds the connection writer while the subscription arrives.
+            // The switch then runs on the same thread immediately after that writer is released.
+            void Switch(object? sender, CommandResponse response) =>
+                fixture.Session.SelectWorkspaceForTestsAsync(Guid.NewGuid(), Guid.NewGuid()).GetAwaiter().GetResult();
+            fixture.Session.CommandRejected += Switch;
+            try
+            {
+                var blocked = Task.Run(() => fixture.Session.ReportFailure("Unknown", CommandErrorCodes.InvalidPayload, new string('x', 16_000_000)));
+                await Task.Delay(100);
+                Assert.False(blocked.IsCompleted);
+                // Drain most of the frame first: a waiter held too long is granted the lock ahead of the switch.
+                var drained = new char[12_000_000];
+                Assert.Equal(drained.Length, await reader.ReadBlockAsync(drained));
+                Assert.False(blocked.IsCompleted);
+                await writer.WriteLineAsync(ProtocolJson.Serialize(new EventSubscriptionRequest
+                {
+                    RequestId = "racing", Names = ["custom.Alpha"],
+                }));
+                await Task.Delay(20);
+                Assert.NotNull(await ReadOrClosedAsync(reader));
+                await blocked.WaitAsync(TimeSpan.FromSeconds(10));
+            }
+            finally { fixture.Session.CommandRejected -= Switch; }
+
+            var reply = await ReadOrClosedAsync(reader);
+            if (reply is null) continue;
+            Assert.True(ProtocolJson.Deserialize<EventSubscriptionResponse>(reply)!.Accepted);
+            fixture.Session.EmitEvent("custom.Alpha", "{}");
+            try { await ReadOrClosedAsync(reader); }
+            catch (TimeoutException) { silent++; }
+        }
+        Assert.Equal(0, silent);
+
+        static async Task<string?> ReadOrClosedAsync(StreamReader reader)
+        {
+            try { return await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(3)); }
+            catch (IOException) { return null; }
+        }
+    }
+
     [Theory]
     [InlineData("emitted")]
     [InlineData("acquisition")]
