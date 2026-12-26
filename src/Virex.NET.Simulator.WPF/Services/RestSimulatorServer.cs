@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using System.Collections.Specialized;
+using System.IO;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -75,6 +76,24 @@ public sealed class RestSimulatorServer
             {
                 await JsonAsync(context, new { status = "ok" }).ConfigureAwait(false);
             }
+            else if (path == RestRoutes.ApiEvents && context.Request.HttpMethod == "GET")
+            {
+                await JsonAsync(context, _session.GetEventCatalog()).ConfigureAwait(false);
+            }
+            else if (path == RestRoutes.ApiScopedControl)
+            {
+                if (context.Request.HttpMethod != "POST")
+                {
+                    context.Response.StatusCode = 405;
+                    context.Response.Headers["Allow"] = "POST";
+                    await TextAsync(context, "This endpoint supports POST only.", "text/plain").ConfigureAwait(false);
+                }
+                else
+                {
+                    var request = ScopedControlJson.ReadRequest(await ReadBodyAsync(context).ConfigureAwait(false));
+                    await CommandAsync(context, await _session.ExecuteScopedAsync(request).ConfigureAwait(false)).ConfigureAwait(false);
+                }
+            }
             else if (path == RestRoutes.ApiStatus && context.Request.HttpMethod == "GET")
             {
                 await JsonAsync(context, _session.Status).ConfigureAwait(false);
@@ -96,6 +115,22 @@ public sealed class RestSimulatorServer
             {
                 await JsonAsync(context, _session.ProductInfo).ConfigureAwait(false);
             }
+            else if (path == RestRoutes.ApiDataSourceValue)
+            {
+                var query = ReadUtf8Query(context.Request.Url?.Query ?? string.Empty);
+                if (context.Request.HttpMethod != "GET")
+                {
+                    context.Response.Headers["Allow"] = "GET";
+                    await QueryErrorAsync(context, 405, QueryErrorCodes.InvalidQuery, "This endpoint supports GET only.").ConfigureAwait(false);
+                }
+                else if (query.AllKeys.Any(key => key is not "name" and not "resultId") ||
+                    query.GetValues("name")?.Length != 1 ||
+                    query.GetValues("resultId")?.Length > 1)
+                    await QueryErrorAsync(context, 400, QueryErrorCodes.InvalidQuery, "Supply one exact name and at most one explicit resultId.").ConfigureAwait(false);
+                else
+                    await JsonAsync(context, await _session.ReadDataSourceAsync(query["name"]!,
+                        query["resultId"]).ConfigureAwait(false)).ConfigureAwait(false);
+            }
             else if (IsDetailQuery(path))
             {
                 if (context.Request.HttpMethod != "GET")
@@ -113,6 +148,19 @@ public sealed class RestSimulatorServer
                     await JsonAsync(context, _session.GetCurrentRecipe()).ConfigureAwait(false);
                 else if (path == RestRoutes.ApiCurrentRecipeParameters)
                     await JsonAsync(context, _session.GetCurrentRecipeParameters()).ConfigureAwait(false);
+                else if (path == RestRoutes.ApiSoftwareVersion)
+                    await JsonAsync(context, new SoftwareVersionInfo
+                    {
+                        Version = typeof(RestSimulatorServer).Assembly
+                            .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+                            .Cast<System.Reflection.AssemblyInformationalVersionAttribute>().Single().InformationalVersion,
+                    }).ConfigureAwait(false);
+                else if (path == RestRoutes.ApiDataSources)
+                    await JsonAsync(context, await _session.GetDataSourcesAsync().ConfigureAwait(false)).ConfigureAwait(false);
+                else if (path == RestRoutes.ApiAlarms)
+                    await JsonAsync(context, await _session.GetAlarmsAsync().ConfigureAwait(false)).ConfigureAwait(false);
+                else if (path == RestRoutes.ApiCurrentResult)
+                    await JsonAsync(context, await _session.GetCurrentResultAsync().ConfigureAwait(false)).ConfigureAwait(false);
                 else
                 {
 #if NET10_0_OR_GREATER
@@ -138,6 +186,11 @@ public sealed class RestSimulatorServer
             {
                 _ = await ReadOptionalJsonAsync<JsonElement>(context).ConfigureAwait(false);
                 await CommandAsync(context, await _session.DeinitializeAsync().ConfigureAwait(false)).ConfigureAwait(false);
+            }
+            else if (path == RestRoutes.ApiSystemReset && context.Request.HttpMethod == "POST")
+            {
+                _ = await ReadOptionalJsonAsync<JsonElement>(context).ConfigureAwait(false);
+                await CommandAsync(context, await _session.ResetAsync().ConfigureAwait(false)).ConfigureAwait(false);
             }
             else if (path == RestRoutes.ApiSystemStart && context.Request.HttpMethod == "POST")
             {
@@ -210,8 +263,26 @@ public sealed class RestSimulatorServer
         }
     }
 
+    private static NameValueCollection ReadUtf8Query(string rawQuery)
+    {
+        // HttpListener.QueryString on .NET Framework uses ContentEncoding (Windows-1252 by default).
+        // Public source names are UTF-8 URL components and must not depend on the request body charset.
+        var query = new NameValueCollection(StringComparer.Ordinal);
+        if (rawQuery.Length == 0) return query;
+        foreach (var component in (rawQuery[0] == '?' ? rawQuery.Substring(1) : rawQuery).Split('&'))
+        {
+            var separator = component.IndexOf('=');
+            var key = separator < 0 ? component : component.Substring(0, separator);
+            var value = separator < 0 ? string.Empty : component.Substring(separator + 1);
+            query.Add(WebUtility.UrlDecode(key), WebUtility.UrlDecode(value));
+        }
+        return query;
+    }
+
     private static bool IsDetailQuery(string path) =>
-        path == RestRoutes.ApiRecipes || path == RestRoutes.ApiCurrentRecipe ||
+        path == RestRoutes.ApiAlarms ||
+        path == RestRoutes.ApiDataSources || path == RestRoutes.ApiDataSourceValue || path == RestRoutes.ApiCurrentResult ||
+        path == RestRoutes.ApiSoftwareVersion || path == RestRoutes.ApiRecipes || path == RestRoutes.ApiCurrentRecipe ||
         path == RestRoutes.ApiCurrentRecipeParameters || path.StartsWith(RestRoutes.ApiResults + "/", StringComparison.Ordinal);
 
     private static Task QueryErrorAsync(HttpListenerContext context, int statusCode, string errorCode, string message)
@@ -228,6 +299,7 @@ public sealed class RestSimulatorServer
 
     private static string CommandName(HttpListenerRequest request) => request.Url?.AbsolutePath switch
     {
+        RestRoutes.ApiScopedControl => "ScopedControl",
         RestRoutes.ApiStatus => "GetStatus",
         RestRoutes.ApiOperationMode => request.HttpMethod == "GET" ? "GetOperationMode" : "SetOperationMode",
         RestRoutes.ApiError => "GetError",
@@ -235,6 +307,7 @@ public sealed class RestSimulatorServer
         RestRoutes.ApiProductInfo => request.HttpMethod == "GET" ? "GetProductInfo" : "SetProductInfo",
         RestRoutes.ApiSystemInitialize => "Initialize",
         RestRoutes.ApiSystemDeinitialize => "Deinitialize",
+        RestRoutes.ApiSystemReset => "Reset",
         RestRoutes.ApiSystemStart => "Start",
         RestRoutes.ApiSystemStop => "Stop",
         _ => "Unknown",

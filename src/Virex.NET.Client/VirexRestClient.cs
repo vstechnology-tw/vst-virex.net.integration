@@ -4,7 +4,7 @@ using Virex.NET.Contracts;
 
 namespace Virex.NET.Client;
 
-public sealed class VirexRestClient
+public sealed partial class VirexRestClient
 {
     private readonly HttpClient _http;
 
@@ -15,6 +15,79 @@ public sealed class VirexRestClient
 
     public Task<SystemStatus> GetStatusAsync(CancellationToken cancellationToken = default) =>
         GetAsync<SystemStatus>(RestRoutes.ApiStatus, cancellationToken);
+
+    /// <summary>Reads the addressed App's actual software version using REST. Does not initialize or modify it.
+    /// Returns an owned snapshot. Concurrent calls are supported. Caller cancellation is preserved;
+    /// API, timeout and invalid-response failures throw VirexQueryException. HttpClient remains caller-owned.</summary>
+    public Task<SoftwareVersionInfo> GetSoftwareVersionAsync(CancellationToken cancellationToken = default) =>
+        GetDataSourceQueryAsync<SoftwareVersionInfo>(RestRoutes.ApiSoftwareVersion, ["version"], cancellationToken, QueryPayloadJson.ReadSoftwareVersion);
+
+    /// <summary>Reads an owned Alarm catalog snapshot of exact names for TCP event subscription.
+    /// Query/parse/timeout failures throw VirexQueryException; caller cancellation is preserved.
+    /// Concurrent calls are supported. This client borrows HttpClient; the caller owns its disposal.</summary>
+    public Task<AlarmCatalog> GetAlarmsAsync(CancellationToken cancellationToken = default) =>
+        GetDataSourceQueryAsync<AlarmCatalog>(RestRoutes.ApiAlarms, ["appId", "instanceId", "timestamp", "sources"], cancellationToken, AlarmJson.ReadCatalog);
+
+    /// <summary>
+    /// Stops work and completes cleanup, returning Uninitialized on success. Explicit Initialize is still required.
+    /// HTTP failures throw VirexClientException; caller cancellation cancels the wait and does not undo server cleanup.
+    /// Concurrent calls are supported. This client borrows HttpClient; the caller owns its disposal.
+    /// </summary>
+    public Task<CommandResponse> ResetAsync(CancellationToken cancellationToken = default) =>
+        PostAsync(RestRoutes.ApiSystemReset, cancellationToken);
+
+    /// <summary>Reads exact source names and current-work availability. Throws VirexQueryException on API/response failures.</summary>
+    public Task<DataSourceCatalog> GetDataSourcesAsync(CancellationToken cancellationToken = default) =>
+        GetDataSourceQueryAsync<DataSourceCatalog>(RestRoutes.ApiDataSources, ["appId", "instanceId", "timestamp", "sources"], cancellationToken, DataSourceJson.ReadCatalog);
+
+    /// <summary>Reads current committed identity only, or no_current_result. Reading a value still requires explicit ResultId.</summary>
+    public Task<ResultReference> GetCurrentResultAsync(CancellationToken cancellationToken = default) =>
+        GetDataSourceQueryAsync<ResultReference>(RestRoutes.ApiCurrentResult, ["appId", "instanceId", "timestamp", "jobId", "captureId", "resultId"], cancellationToken, DataSourceJson.ReadResultReference);
+
+    /// <summary>
+    /// Reads an exact source name without a whitelist. Result sources require resultId; live sources forbid it.
+    /// Returns an owned JSON snapshot. Concurrent calls use HttpClient safely; caller cancellation is preserved.
+    /// Local blank selectors throw ArgumentException; typed query/API failures throw VirexQueryException.
+    /// </summary>
+    public Task<DataSourceValue> ReadDataSourceAsync(string name, string? resultId = null, CancellationToken cancellationToken = default) =>
+        GetDataSourceQueryAsync<DataSourceValue>(RestRoutes.DataSourceValue(name, resultId), ["appId", "instanceId", "name", "kind", "type", "state", "timestamp", "value"], cancellationToken, root =>
+        {
+            var value = DataSourceJson.ReadValue(root);
+            if (value.Name != name || value.ResultId != resultId || (value.Kind == DataSourceKinds.Result && resultId is null)
+                || (value.Kind == DataSourceKinds.Live && resultId is not null))
+                throw new JsonException("The source response does not match the exact query identity.");
+            return value;
+        });
+
+    private async Task<T> GetDataSourceQueryAsync<T>(string route, string[] required, CancellationToken cancellationToken, Func<JsonElement, T>? reader = null)
+    {
+        try { return await GetQueryAsync<T>(route, required, cancellationToken, reader).ConfigureAwait(false); }
+        catch (VirexClientException ex)
+        {
+            QueryError? error = null;
+            try { error = ProtocolJson.Deserialize<QueryError>(ex.ResponseBody); } catch (JsonException) { }
+            if (error is null || string.IsNullOrWhiteSpace(error.ErrorCode) || string.IsNullOrWhiteSpace(error.Message))
+                error = new QueryError { ErrorCode = QueryErrorCodes.ApiFailed, Message = "The API did not return a typed query failure." };
+            throw new VirexQueryException(ex.StatusCode, error, ex.ResponseBody, ex);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidOperationException)
+        {
+            throw new VirexQueryException(0, new QueryError { ErrorCode = QueryErrorCodes.ApiFailed, Message = "The API query or response failed." }, innerException: ex);
+        }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new VirexQueryException(0, new QueryError { ErrorCode = QueryErrorCodes.ApiFailed, Message = "The API query timed out or was cancelled by the transport." }, innerException: ex);
+        }
+    }
+
+    public async Task<EventCatalog> GetEventCatalogAsync(CancellationToken cancellationToken = default)
+    {
+        var value = await GetQueryAsync<EventCatalog>(RestRoutes.ApiEvents, ["appId", "instanceId", "names"], cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(value.AppId) || string.IsNullOrWhiteSpace(value.InstanceId) || value.Names is null
+            || value.Names.Any(string.IsNullOrWhiteSpace) || value.Names.Distinct(StringComparer.Ordinal).Count() != value.Names.Length)
+            throw new InvalidDataException("Invalid event catalog response.");
+        return value;
+    }
 
     public Task<OperationModeInfo> GetOperationModeAsync(CancellationToken cancellationToken = default) =>
         GetAsync<OperationModeInfo>(RestRoutes.ApiOperationMode, cancellationToken);
@@ -69,7 +142,7 @@ public sealed class VirexRestClient
         PostAsync(RestRoutes.ApiSystemDeinitialize, cancellationToken);
 
     public Task<CommandResponse> StartAsync(CancellationToken cancellationToken = default) =>
-        PostAsync(RestRoutes.ApiSystemStart, cancellationToken);
+        StartAsync(new SystemStartRequest(), cancellationToken);
 
     public Task<CommandResponse> StartAsync(string? condition, CancellationToken cancellationToken = default) =>
         StartAsync(new SystemStartRequest { Condition = condition }, cancellationToken);
@@ -101,7 +174,7 @@ public sealed class VirexRestClient
 
     private async Task<CommandResponse> PostAsync(string route, CancellationToken cancellationToken)
     {
-        var response = await _http.PostAsync(route.TrimStart('/'), null, cancellationToken).ConfigureAwait(false);
+        using var response = await _http.PostAsync(route.TrimStart('/'), null, cancellationToken).ConfigureAwait(false);
         await EnsureSuccessAsync(response).ConfigureAwait(false);
         var json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
         return ProtocolJson.Deserialize<CommandResponse>(json) ?? new CommandResponse();
@@ -109,7 +182,7 @@ public sealed class VirexRestClient
 
     private async Task<CommandResponse> PostAsync<T>(string route, T payload, CancellationToken cancellationToken)
     {
-        var response = await _http.PostAsync(route.TrimStart('/'), JsonContent(payload), cancellationToken).ConfigureAwait(false);
+        using var response = await _http.PostAsync(route.TrimStart('/'), JsonContent(payload), cancellationToken).ConfigureAwait(false);
         await EnsureSuccessAsync(response).ConfigureAwait(false);
         var json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
         return ProtocolJson.Deserialize<CommandResponse>(json) ?? new CommandResponse();

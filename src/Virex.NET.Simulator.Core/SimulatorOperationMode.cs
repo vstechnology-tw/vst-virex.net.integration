@@ -24,13 +24,17 @@ public sealed partial class SimulatorSession
 
     public event EventHandler<OperationModeInfo>? OperationModeChanged;
 
-    public async Task<CommandResponse> SetOperationModeAsync(SetOperationModeRequest request, CancellationToken cancellationToken = default)
+    public Task<CommandResponse> SetOperationModeAsync(SetOperationModeRequest request, CancellationToken cancellationToken = default) =>
+        SetOperationModeCoreAsync(request, null, cancellationToken);
+
+    private async Task<CommandResponse> SetOperationModeCoreAsync(SetOperationModeRequest request, ControlTarget? expectedTarget, CancellationToken cancellationToken)
     {
         if (request is null) throw new ArgumentNullException(nameof(request));
         var mode = request.Mode;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (CheckControlTarget("SetOperationMode", expectedTarget) is { } targetDenied) return targetDenied;
             if (_shutdownRequested)
                 return Reject("SetOperationMode", CommandErrorCodes.InvalidState, "Simulator host is shutting down.");
 
@@ -53,15 +57,27 @@ public sealed partial class SimulatorSession
         HandleInitializeAsync(cancellationToken, source);
 
     public Task<CommandResponse> DeinitializeFromSourceAsync(OperationSource source, CancellationToken cancellationToken = default)
+        => DeinitializeFromSourceCoreAsync(source, null, cancellationToken);
+
+    private Task<CommandResponse> DeinitializeFromSourceCoreAsync(OperationSource source, ControlTarget? expectedTarget, CancellationToken cancellationToken)
     {
         if (CheckOperationSource("Deinitialize", source) is { } denied) return Task.FromResult(denied);
         lock (_deinitializationGate)
         {
+            if (_activeReset is { IsCompleted: false } reset) return JoinResetAsDeinitializeAsync(reset);
             if (_activeDeinitialization is { IsCompleted: false } activeDeinitialization) return activeDeinitialization;
             // Cleanup remains a single shared operation, independent of caller cancellation.
-            _activeDeinitialization = HandleDeinitializeAsync(CancellationToken.None, source);
+            _activeDeinitialization = HandleDeinitializeAsync(CancellationToken.None, source, expectedTarget);
             return _activeDeinitialization;
         }
+    }
+
+    private static async Task<CommandResponse> JoinResetAsDeinitializeAsync(Task<CommandResponse> reset)
+    {
+        // Each caller owns its response; never rename the shared reset result in place.
+        var response = ProtocolJson.Deserialize<CommandResponse>(ProtocolJson.Serialize(await reset.ConfigureAwait(false)))!;
+        response.Command = "Deinitialize";
+        return response;
     }
 
     public Task<CommandResponse> SetProductInfoFromSourceAsync(ProductInfo info, OperationSource source, CancellationToken cancellationToken = default) =>
@@ -73,17 +89,17 @@ public sealed partial class SimulatorSession
     public Task<CommandResponse> StopFromSourceAsync(SystemStopRequest request, OperationSource source, CancellationToken cancellationToken = default) =>
         HandleStopAsync(request, cancellationToken, source);
 
-    private CommandResponse? CheckOperationSource(string command, OperationSource source)
+    private CommandResponse? CheckOperationSource(string command, OperationSource source, string? requestId = null)
     {
         if (_shutdownRequested)
-            return Reject(command, CommandErrorCodes.InvalidState, "Simulator host is shutting down.");
+            return Reject(command, CommandErrorCodes.InvalidState, "Simulator host is shutting down.", requestId);
 
         if (source is not OperationSource.Local and not OperationSource.External)
-            return Reject(command, CommandErrorCodes.InvalidOperationSource, "Invalid operation source.");
+            return Reject(command, CommandErrorCodes.InvalidOperationSource, "Invalid operation source.", requestId);
         if (_operationManagementEnabled &&
             ((_operationMode == OperationModes.Local && source == OperationSource.External) ||
              (_operationMode == OperationModes.Remote && source == OperationSource.Local)))
-            return Reject(command, CommandErrorCodes.OperationNotAllowed, "Operation source is not allowed in the applied mode.");
+            return Reject(command, CommandErrorCodes.OperationNotAllowed, "Operation source is not allowed in the applied mode.", requestId);
         return null;
     }
 }

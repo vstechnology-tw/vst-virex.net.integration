@@ -19,7 +19,7 @@ public sealed partial class SimulatorSession
     private CancellationTokenSource? _continuousRun;
     private int _deinitializeFailuresRemaining;
     private string? _deinitializeFailureMessage;
-    private string? _pendingDeinitializationError;
+    private string? _pendingPersistenceFault;
     private Task<CommandResponse>? _activeDeinitialization;
     private DateTimeOffset? _recoveryStartedAt;
     private string? _recoverySource;
@@ -107,49 +107,27 @@ public sealed partial class SimulatorSession
         _deinitializeFailureMessage = message;
     }
 
-    public Task<CommandResponse> SimulateAcquisitionFaultAsync(
+    /// <summary>Actual synthetic acquisition-fault producer. A nonempty message is required;
+    /// invalid input throws ArgumentException. Latches Faulted, returning a rejected requires_reset response,
+    /// and never automatically resets or initializes. Cancellation before gate admission has no effects.
+    /// State and event identity serialize on the session gate; this session owns cancellation and run resources.</summary>
+    public async Task<CommandResponse> SimulateAcquisitionFaultAsync(
         string message,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(message))
             throw new ArgumentException("A fault message is required.", nameof(message));
 
-        lock (_deinitializationGate)
-        {
-            if (_activeDeinitialization is { IsCompleted: false } activeDeinitialization)
-                return activeDeinitialization;
-
-            _activeDeinitialization = SimulateAcquisitionFaultCoreAsync(message, cancellationToken);
-            return _activeDeinitialization;
-        }
-    }
-
-    private async Task<CommandResponse> SimulateAcquisitionFaultCoreAsync(
-        string message,
-        CancellationToken cancellationToken)
-    {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (State == SimulatorState.Running)
-            {
-                StopActiveRunTimers();
-                InvalidateCapture();
-                await FireAsync(SimulatorTrigger.Stop).ConfigureAwait(false);
-                LogMessage("Stopped. reason=Simulated acquisition fault");
-            }
-
-            if (State != SimulatorState.Ready)
+            if (_shutdownRequested || State is not SimulatorState.Running and not SimulatorState.Ready and not SimulatorState.Faulted)
                 return Reject("SimulateAcquisitionFault");
-
-            _pendingDeinitializationError = message;
-            BeginRecovery(
-                message,
-                "Acquisition",
-                "Deinitializing",
-                CommandErrorCodes.RequiresDeinitialize);
-            LogMessage("Acquisition fault simulated: " + message);
-            return await HandleDeinitializeUnderGateAsync(cancellationToken).ConfigureAwait(false);
+            var work = SnapshotActiveWork();
+            var source = _alarmSources[AcquisitionAlarmName];
+            await LatchAlarmFaultUnderGateAsync(source, message, work).ConfigureAwait(false);
+            if (!_shutdownRequested) PublishAlarm(source, message, work);
+            return Reject("SimulateAcquisitionFault", CommandErrorCodes.RequiresReset, "The simulated acquisition fault requires reset.");
         }
         finally
         {
@@ -168,6 +146,7 @@ public sealed partial class SimulatorSession
     public Task<CommandResponse> RunCompletedAsync(CancellationToken cancellationToken = default) =>
         HandleCompletionAsync("RunCompleted", SimulatorTrigger.RunCompleted, cancellationToken);
 
+    /// <summary>Diagnostic ErrorInfo producer only. It does not represent a classified hardware/module Alarm.</summary>
     public void EmitError(string message)
     {
         var safeMessage = RecoveryMessageSanitizer.Sanitize(message) ?? "Simulated error.";
@@ -175,7 +154,7 @@ public sealed partial class SimulatorSession
             BeginRecovery(safeMessage, "Simulator", "Error", "simulated_error");
         else
             ClearRecovery();
-        Error = new ErrorInfo
+        var error = new ErrorInfo
         {
             HasError = true,
             Message = safeMessage,
@@ -188,8 +167,7 @@ public sealed partial class SimulatorSession
             RecoveryDetails = RecoveryActionFor(State) is null ? null : _recoveryDetails,
         };
         LogMessage("Error emitted: " + safeMessage);
-        LogEvent("errorChanged", Error);
-        ErrorChanged?.Invoke(this, Error);
+        PublishError(error);
     }
 
     public ResultSummary[] QueryResults(string? lotID, string? waferID, string? recipe) =>
@@ -200,11 +178,12 @@ public sealed partial class SimulatorSession
 
     public void WriteLog(string message) => LogMessage(message);
 
-    internal async Task<CommandResponse> HandleInitializeAsync(CancellationToken cancellationToken, OperationSource source = OperationSource.External)
+    internal async Task<CommandResponse> HandleInitializeAsync(CancellationToken cancellationToken, OperationSource source = OperationSource.External, ControlTarget? expectedTarget = null)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (CheckControlTarget("Initialize", expectedTarget) is { } targetDenied) return targetDenied;
             if (CheckOperationSource("Initialize", source) is { } denied) return denied;
             if (!CanFire(SimulatorTrigger.Initialize))
                 return Reject("Initialize");
@@ -221,11 +200,12 @@ public sealed partial class SimulatorSession
         }
     }
 
-    internal async Task<CommandResponse> HandleDeinitializeAsync(CancellationToken cancellationToken, OperationSource source = OperationSource.External)
+    internal async Task<CommandResponse> HandleDeinitializeAsync(CancellationToken cancellationToken, OperationSource source = OperationSource.External, ControlTarget? expectedTarget = null)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (CheckControlTarget("Deinitialize", expectedTarget) is { } targetDenied) return targetDenied;
             if (CheckOperationSource("Deinitialize", source) is { } denied) return denied;
             return await HandleDeinitializeUnderGateAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -236,54 +216,56 @@ public sealed partial class SimulatorSession
     }
 
     private async Task<CommandResponse> HandleDeinitializeUnderGateAsync(
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, string command = "Deinitialize", bool transitionAlreadyStarted = false)
     {
         if (!CanFire(SimulatorTrigger.Deinitialize))
-            return Reject("Deinitialize");
+            return Reject(command);
 
         var failureMessage = RecoveryMessageSanitizer.Sanitize(
-            _pendingDeinitializationError
-            ?? _deinitializeFailureMessage
+            _deinitializeFailureMessage
             ?? "Simulated deinitialization failed.")
             ?? "Simulated deinitialization failed.";
         var hasPendingFailure = HasPendingDeinitializeFailure();
-        if (hasPendingFailure)
+        if (hasPendingFailure && !Error.HasError)
         {
             BeginRecovery(
                 failureMessage,
-                string.IsNullOrWhiteSpace(_pendingDeinitializationError) ? "Simulator" : "Acquisition",
+                "cleanup",
                 "Deinitializing",
                 CommandErrorCodes.RequiresDeinitialize);
         }
 
-        await FireAsync(SimulatorTrigger.Deinitialize).ConfigureAwait(false);
-        if (hasPendingFailure)
+        if (!transitionAlreadyStarted) await FireAsync(SimulatorTrigger.Deinitialize).ConfigureAwait(false);
+        if (hasPendingFailure && !Error.HasError)
             SetError(failureMessage);
         await DelayForStatePreviewAsync(cancellationToken).ConfigureAwait(false);
 
         if (TryConsumeDeinitializeFailure())
         {
-            SetError(failureMessage);
+            if (!Error.HasError) SetError(failureMessage);
+            await FireAsync(SimulatorTrigger.Fault).ConfigureAwait(false);
+            if (command != "Reset" && !_shutdownRequested)
+                PublishAlarm(_alarmSources[CleanupAlarmName], failureMessage, null);
             return Reject(
-                "Deinitialize",
-                CommandErrorCodes.RequiresDeinitialize,
+                command,
+                CommandErrorCodes.CleanupFailed,
                 failureMessage);
         }
 
         ClearRecovery();
         ClearLoadedRecipe();
         await FireAsync(SimulatorTrigger.DeinitializationCompleted).ConfigureAwait(false);
-        _pendingDeinitializationError = null;
         SetError(null);
-        return Accept("Deinitialize", "Deinitialized.");
+        return Accept(command, "Deinitialized.");
     }
-    internal async Task<CommandResponse> HandleSetProductInfoAsync(ProductInfo productInfo, CancellationToken cancellationToken, OperationSource source = OperationSource.External)
+    internal async Task<CommandResponse> HandleSetProductInfoAsync(ProductInfo productInfo, CancellationToken cancellationToken, OperationSource source = OperationSource.External, ControlTarget? expectedTarget = null)
     {
-        if (CheckOperationSource("SetProductInfo", source) is { } sourceDenied) return sourceDenied;
-        if (State != SimulatorState.Ready) return Reject("SetProductInfo");
+        if (expectedTarget is null && CheckOperationSource("SetProductInfo", source) is { } sourceDenied) return sourceDenied;
+        if (expectedTarget is null && State != SimulatorState.Ready) return Reject("SetProductInfo");
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (CheckControlTarget("SetProductInfo", expectedTarget) is { } targetDenied) return targetDenied;
             if (CheckOperationSource("SetProductInfo", source) is { } denied) return denied;
             if (!CanFire(SimulatorTrigger.SetProductInfo))
                 return Reject("SetProductInfo");
@@ -313,37 +295,52 @@ public sealed partial class SimulatorSession
         }
     }
 
-    internal async Task<CommandResponse> HandleStartAsync(SystemStartRequest request, CancellationToken cancellationToken, OperationSource source = OperationSource.External)
+    internal async Task<CommandResponse> HandleStartAsync(SystemStartRequest request, CancellationToken cancellationToken, OperationSource source = OperationSource.External, ControlTarget? expectedTarget = null, bool requireRemote = false)
     {
-        if (CheckOperationSource("Start", source) is { } sourceDenied) return sourceDenied;
-        if (State != SimulatorState.Ready) return Reject("Start");
+        if (expectedTarget is null && CheckOperationSource("Start", source, request.RequestId) is { } sourceDenied) return sourceDenied;
+        if (expectedTarget is null && State != SimulatorState.Ready) return Reject("Start", requestId: request.RequestId);
+        var suppliedProduct = request.ProductInfo?.Snapshot();
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (CheckOperationSource("Start", source) is { } denied) return denied;
+            if (CheckControlTarget("Start", expectedTarget, request.RequestId) is { } targetDenied) return targetDenied;
+            if (CheckOperationSource("Start", source, request.RequestId) is { } denied) return denied;
+            if (requireRemote && _operationMode != OperationModes.Remote)
+                return Reject("Start", CommandErrorCodes.OperationNotAllowed, "Remote operation mode is required.", request.RequestId);
             if (!CanFire(SimulatorTrigger.Start))
-                return Reject("Start");
+                return Reject("Start", requestId: request.RequestId);
 
             if (!ControlRunModes.TryNormalize(request.RunMode, out var runMode))
-                return Reject("Start", CommandErrorCodes.InvalidRunMode, "Invalid run mode.");
+                return Reject("Start", CommandErrorCodes.InvalidRunMode, "Invalid run mode.", request.RequestId);
 
             if (!InspectionModes.IsValid(request.InspectionMode))
-                return Reject("Start", CommandErrorCodes.InvalidInspectionMode, "Invalid inspection mode.");
+                return Reject("Start", CommandErrorCodes.InvalidInspectionMode, "Invalid inspection mode.", request.RequestId);
 
             var condition = NormalizeCondition(request.Condition);
             if (condition.Length > 0)
                 LogMessage("Start condition: " + condition);
             LogMessage("Start run mode: " + runMode);
 
-            _activeRunProductInfo = ProductInfo.Snapshot();
+            var acceptedProduct = (suppliedProduct ?? ProductInfo).Snapshot();
+            // Validate direct in-process callers by the same contract as transport ingress.
+            _ = CommandPayloadJson.ReadObject<ProductInfo>(ProtocolJson.Serialize(acceptedProduct));
+            _activeRunProductInfo = acceptedProduct;
             _activeRunCondition = condition;
             _activeRunInspectionMode = request.InspectionMode;
+            _pendingPersistenceFault = null;
+            _activeWorkspaceScope = CurrentWorkspaceScope;
+            _activeOperationContext = _operationContextForTests;
+            _activeRequestId = request.RequestId;
             _activeJobId = Guid.NewGuid().ToString("N");
             if (!PrepareCapture())
             {
                 InvalidateCapture();
-                return Reject("Start", CommandErrorCodes.CapturePreparationFailed, "Simulated source preparation failed.");
+                return Reject("Start", CommandErrorCodes.CapturePreparationFailed, "Simulated source preparation failed.", request.RequestId);
             }
+            // Admission under _gate: rejected requests leave the preceding current result intact.
+            ProductInfo = acceptedProduct.Snapshot();
+            if (suppliedProduct is not null) LoadRecipe(ProductInfo.RecipeOr);
+            _currentResultId = null;
             await FireAsync(SimulatorTrigger.Start).ConfigureAwait(false);
             AnnounceCaptureReady();
             if (runMode == ControlRunModes.SingleRun)
@@ -360,6 +357,10 @@ public sealed partial class SimulatorSession
             var response = Accept("Start", "Started.");
             response.JobId = _activeJobId;
             response.CaptureId = _captureCycle!.CaptureId;
+            response.RequestId = _activeRequestId;
+            response.AppId = AppId;
+            response.InstanceId = InstanceId;
+            response.OperationContext = _activeOperationContext;
             return response;
         }
         finally
@@ -368,11 +369,12 @@ public sealed partial class SimulatorSession
         }
     }
 
-    internal async Task<CommandResponse> HandleStopAsync(SystemStopRequest request, CancellationToken cancellationToken, OperationSource source = OperationSource.External)
+    internal async Task<CommandResponse> HandleStopAsync(SystemStopRequest request, CancellationToken cancellationToken, OperationSource source = OperationSource.External, ControlTarget? expectedTarget = null)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (CheckControlTarget("Stop", expectedTarget) is { } targetDenied) return targetDenied;
             if (CheckOperationSource("Stop", source) is { } denied) return denied;
             return await StopUnderGateAsync(request).ConfigureAwait(false);
         }
@@ -386,21 +388,24 @@ public sealed partial class SimulatorSession
     {
         if (!CanFire(SimulatorTrigger.Stop)) return Reject("Stop");
         StopActiveRunTimers();
-        InvalidateCapture();
-        await FireAsync(SimulatorTrigger.Stop).ConfigureAwait(false);
+        await EndRunTransitionAsync(SimulatorTrigger.Stop).ConfigureAwait(false);
         LogMessage(string.IsNullOrWhiteSpace(request.Reason) ? "Stopped." : "Stopped. reason=" + request.Reason);
         return Accept("Stop", "Stopped.");
     }
 
-    private async Task StopAfterCaptureFailureAsync(string? jobId)
+    private async Task HandleCaptureFailureUnderGateAsync()
     {
-        await _gate.WaitAsync().ConfigureAwait(false);
-        try
+        var message = _pendingPersistenceFault;
+        _pendingPersistenceFault = null;
+        if (message is null)
         {
-            if (_activeJobId != jobId || State != SimulatorState.Running) return;
             await StopUnderGateAsync(new SystemStopRequest { Reason = "Simulator artifact persistence failed." }).ConfigureAwait(false);
+            return;
         }
-        finally { _gate.Release(); }
+        var work = SnapshotActiveWork();
+        var source = _alarmSources[PersistenceAlarmName];
+        await LatchAlarmFaultUnderGateAsync(source, message, work).ConfigureAwait(false);
+        if (!_shutdownRequested) PublishAlarm(source, message, work);
     }
 
     private async Task<CommandResponse> HandleCompletionAsync(string command, SimulatorTrigger trigger, CancellationToken cancellationToken)
@@ -419,14 +424,12 @@ public sealed partial class SimulatorSession
                 StopActiveRunTimers();
                 if (!EmitCapture())
                 {
-                    await FireAsync(SimulatorTrigger.Stop).ConfigureAwait(false);
-                    InvalidateCapture();
+                    await HandleCaptureFailureUnderGateAsync().ConfigureAwait(false);
                     return Accept(command, "Run completed with errors.");
                 }
             }
 
-            await FireAsync(trigger).ConfigureAwait(false);
-            InvalidateCapture();
+            await EndRunTransitionAsync(trigger).ConfigureAwait(false);
             return Accept(command, command + ".");
         }
         finally
@@ -438,12 +441,14 @@ public sealed partial class SimulatorSession
     private void ConfigureStateMachine()
     {
         _machine.Configure(SimulatorState.Uninitialized)
+            .Permit(SimulatorTrigger.Fault, SimulatorState.Faulted)
             .Permit(SimulatorTrigger.Initialize, SimulatorState.Initializing);
 
         _machine.Configure(SimulatorState.Initializing)
             .Permit(SimulatorTrigger.InitializationCompleted, SimulatorState.Ready);
 
         _machine.Configure(SimulatorState.Ready)
+            .Permit(SimulatorTrigger.Fault, SimulatorState.Faulted)
             .Permit(SimulatorTrigger.SetProductInfo, SimulatorState.UpdatingProductInfo)
             .Permit(SimulatorTrigger.Start, SimulatorState.Running)
             .Permit(SimulatorTrigger.Deinitialize, SimulatorState.Deinitializing);
@@ -456,8 +461,12 @@ public sealed partial class SimulatorSession
             .Permit(SimulatorTrigger.RunCompleted, SimulatorState.Ready);
 
         _machine.Configure(SimulatorState.Deinitializing)
+            .Permit(SimulatorTrigger.Fault, SimulatorState.Faulted)
             .PermitReentry(SimulatorTrigger.Deinitialize)
             .Permit(SimulatorTrigger.DeinitializationCompleted, SimulatorState.Uninitialized);
+
+        _machine.Configure(SimulatorState.Faulted)
+            .Permit(SimulatorTrigger.Deinitialize, SimulatorState.Deinitializing);
 
         _machine.OnTransitionCompleted(t =>
         {
@@ -490,6 +499,7 @@ public sealed partial class SimulatorSession
         new CommandResponse
         {
             Accepted = true,
+            AppId = AppId, InstanceId = InstanceId, WorkspaceScope = CurrentWorkspaceScope,
             Command = command,
             State = SimulatorStateNames.ToDto(State),
             RecoveryAction = RecoveryActionFor(State),
@@ -508,6 +518,7 @@ public sealed partial class SimulatorSession
         var response = new CommandResponse
         {
             Accepted = false,
+            AppId = AppId, InstanceId = InstanceId, WorkspaceScope = CurrentWorkspaceScope,
             Command = command,
             RequestId = requestId,
             State = SimulatorStateNames.ToDto(State),
@@ -525,12 +536,13 @@ public sealed partial class SimulatorSession
     }
 
     private static string? RecoveryActionFor(SimulatorState state) =>
-        state == SimulatorState.Deinitializing ? RecoveryActions.Deinitialize : null;
+        state == SimulatorState.Faulted ? RecoveryActions.Reset
+            : state == SimulatorState.Deinitializing ? RecoveryActions.Deinitialize : null;
 
     private void SetError(string? message)
     {
         var hasError = !string.IsNullOrWhiteSpace(message);
-        Error = new ErrorInfo
+        PublishError(new ErrorInfo
         {
             HasError = hasError,
             Message = hasError ? message : null,
@@ -541,8 +553,20 @@ public sealed partial class SimulatorSession
             RecoverySource = RecoveryActionFor(State) is null ? null : _recoverySource,
             RecoveryPhase = RecoveryActionFor(State) is null ? null : _recoveryPhase,
             RecoveryDetails = RecoveryActionFor(State) is null ? null : _recoveryDetails,
-        };
-        ErrorChanged?.Invoke(this, Error);
+        });
+    }
+
+    private void PublishError(ErrorInfo next)
+    {
+        lock (_eventGate)
+        {
+            // One actual public value change feeds both generic and typed transports.
+            var changed = ProtocolJson.Serialize(Error) != ProtocolJson.Serialize(next);
+            Error = next;
+            if (!changed) return;
+            LogEvent("errorChanged", next);
+            ErrorChanged?.Invoke(this, next);
+        }
     }
 
     private void BeginRecovery(
@@ -569,8 +593,7 @@ public sealed partial class SimulatorSession
 
 
     private bool HasPendingDeinitializeFailure() =>
-        !string.IsNullOrWhiteSpace(_pendingDeinitializationError)
-        || Volatile.Read(ref _deinitializeFailuresRemaining) > 0;
+        Volatile.Read(ref _deinitializeFailuresRemaining) > 0;
 
     private bool TryConsumeDeinitializeFailure()
     {
@@ -657,7 +680,7 @@ public sealed partial class SimulatorSession
             }
             catch (Exception ex)
             {
-                EmitError("Failed to persist simulator capture " + captureId + ": " + ex.Message);
+                _pendingPersistenceFault = "Failed to persist simulator capture " + captureId + ": " + ex.Message;
                 return false;
             }
         }
@@ -673,6 +696,7 @@ public sealed partial class SimulatorSession
             Slot = info.SlotOr,
             FoupID = info.FoupIDOr,
             ChamberID = info.ChamberIDOr,
+            AdditionalFields = info.AdditionalFields,
             Condition = condition,
             OverallResult = "OK",
             DefectCount = 0,
@@ -689,15 +713,25 @@ public sealed partial class SimulatorSession
         }
         catch (Exception ex)
         {
-            EmitError("Failed to persist simulator artifacts for capture " + captureId + ": " + ex.Message);
+            _pendingPersistenceFault = "Failed to persist simulator artifacts for capture " + captureId + ": " + ex.Message;
             return false;
         }
 
         lock (_results)
         {
             _results.Insert(0, result);
+            _resultRequestIds[result.ResultId] = _activeRequestId;
+            _resultWorkspaceScopes[result.ResultId] = _activeWorkspaceScope?.Snapshot() ?? CurrentWorkspaceScope;
+            _resultOperationContexts[result.ResultId] = _activeOperationContext;
+            _uncommittedResultIds.Remove(result.ResultId);
+            if (_activeJobId == result.JobId) _currentResultId = result.ResultId;
             if (_results.Count > 100)
+            {
+                _resultRequestIds.Remove(_results[_results.Count - 1].ResultId);
+                _resultWorkspaceScopes.Remove(_results[_results.Count - 1].ResultId);
+                _resultOperationContexts.Remove(_results[_results.Count - 1].ResultId);
                 _results.RemoveAt(_results.Count - 1);
+            }
         }
         LogEvent("resultCreated", result);
 
@@ -788,21 +822,17 @@ public sealed partial class SimulatorSession
                 if (cancellationToken.IsCancellationRequested || State != SimulatorState.Running)
                     return;
 
-                bool captured;
-                string? jobId;
                 await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
                 try
                 {
                     if (cancellationToken.IsCancellationRequested || State != SimulatorState.Running) return;
-                    jobId = _activeJobId;
-                    captured = EmitCapture();
+                    if (!EmitCapture())
+                    {
+                        await HandleCaptureFailureUnderGateAsync().ConfigureAwait(false);
+                        return;
+                    }
                 }
                 finally { _gate.Release(); }
-                if (!captured)
-                {
-                    await StopAfterCaptureFailureAsync(jobId).ConfigureAwait(false);
-                    return;
-                }
             }
         }
         catch (OperationCanceledException)
@@ -831,8 +861,28 @@ public sealed partial class SimulatorSession
 
     private void LogMessage(string message) => Log?.Invoke(this, message);
 
-    private void LogEvent<T>(string eventType, T payload) =>
-        LogMessage($"Event: {eventType} payload={ProtocolJson.Serialize(payload)}");
+    private void LogEvent<T>(string eventType, T payload)
+    {
+        var json = ProtocolJson.Serialize(payload);
+        LogMessage($"Event: {eventType} payload={json}");
+        if (payload is CommandResponse response)
+        {
+            // A rejected command has its own scope; it never borrows an active run.
+            if (!_shutdownRequested)
+                EmitEvent(eventType, json, response.RequestId, response.JobId, response.CaptureId,
+                    sourceScope: CurrentWorkspaceScope, sourceOperationContext: response.OperationContext);
+            return;
+        }
+        var work = _terminalEventScope ?? SnapshotActiveWork();
+        var job = payload is ResultSummary result ? result.JobId : work?.JobId;
+        var capture = payload is ResultSummary summary ? summary.CaptureId
+            : payload is CaptureReadyInfo ready ? ready.CaptureId
+            : payload is CaptureCompletedInfo completed ? completed.CaptureId
+            : payload is ImageGrabbedInfo image ? image.CaptureId : work?.CaptureId;
+        if (!_shutdownRequested)
+            EmitEvent(eventType, json, work?.RequestId, job, capture, (payload as ResultSummary)?.ResultId,
+                work?.WorkspaceScope, work?.OperationContext);
+    }
 
     private static bool Match(string value, string? filter) =>
         string.IsNullOrWhiteSpace(filter) || string.Equals(value, filter, StringComparison.OrdinalIgnoreCase);

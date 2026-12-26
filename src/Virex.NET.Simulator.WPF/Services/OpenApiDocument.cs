@@ -6,6 +6,14 @@ internal static class OpenApiDocument
 {
     private static readonly string[] RequiredProductInfoFields = ["waferID", "lotID", "recipe", "slot", "foupID", "chamberID"];
     private static readonly string[] ParameterTypes = ["string", "boolean", "integer", "number"];
+    private static readonly string[] AlarmCategoryValues = [AlarmCategories.Fault, AlarmCategories.Defect, AlarmCategories.CriticalDefect];
+    private static readonly string[] RequiredAlarmCatalogFields = ["appId", "instanceId", "timestamp", "sources"];
+    private static readonly string[] RequiredAlarmSourceFields = ["name", "source", "category"];
+    private static readonly string[] RequiredAlarmNotificationFields = ["name", "source", "category", "message", "state", "timestamp", "appId", "instanceId"];
+    private static readonly string[] RequiredWorkspaceScopeFields = ["workspaceId", "registrationId", "activationId"];
+    private static readonly string[] RequiredControlTargetFields = ["appId", "instanceId", "workspaceScope"];
+    private static readonly string[] RequiredScopedControlFields = ["expectedTarget", "command"];
+    private static readonly string[] ScopedCommands = ["Initialize", "Start", "Stop", "Reset", "Deinitialize", "SetOperationMode", "SetProductInfo"];
 
     public static object Create(string baseUrl) => new
     {
@@ -13,11 +21,21 @@ internal static class OpenApiDocument
         info = new
         {
             title = "Virex.NET Simulator API",
-            version = "2.2.3",
+            version = typeof(CommandResponse).Assembly.GetName().Version?.ToString(3) ?? "unknown",
         },
         servers = new[] { new { url = baseUrl.TrimEnd('/') } },
         paths = new Dictionary<string, object>
         {
+            [RestRoutes.ApiScopedControl] = new Dictionary<string, object> { ["post"] = CommandOperation("Control one exact App process and Workspace activation", "Target validation and action admission are atomic. Target mismatch returns 409 target_mismatch; invalid envelope/command/payload returns 400 invalid_payload without business effects. Does not authenticate or bypass operation mode. Unsupported servers return 404/405; clients must never fall back to legacy control.", Ref("ScopedControlRequest")) },
+            [RestRoutes.ApiAlarms] = new Dictionary<string, object> { ["get"] = ReadQueryOperation("Discover actual Alarm producers and their exact TCP event names", "AlarmCatalog") },
+            [RestRoutes.ApiSystemReset] = new Dictionary<string, object> { ["post"] = CommandOperation("Reset after stop and required cleanup", "External source; Local rejects without side effects. Concurrent requests join cleanup; successful reset returns Uninitialized, never Ready. Cleanup failure remains Faulted. Caller disconnect/cancellation does not abandon admitted cleanup; explicit Initialize is required.") },
+            [RestRoutes.ApiDataSources] = new Dictionary<string, object> { ["get"] = DataSourceQueryOperation("Discover source names, kinds, JSON types and current-work availability", "DataSourceCatalog") },
+            [RestRoutes.ApiDataSourceValue] = new Dictionary<string, object> { ["get"] = DataSourceQueryOperation("Read one exact live source or explicitly selected committed result source", "DataSourceValue", valueQuery: true) },
+            [RestRoutes.ApiCurrentResult] = new Dictionary<string, object> { ["get"] = DataSourceQueryOperation("Read the current committed result identity; no implicit result value", "ResultReference") },
+            [RestRoutes.ApiEvents] = new Dictionary<string, object>
+            {
+                ["get"] = Operation("List supported event names", "Exact case-sensitive producer names; App identity distinguishes instances and restarts.", Ref("EventCatalog")),
+            },
             [RestRoutes.ApiOperationMode] = new Dictionary<string, object>
             {
                 ["get"] = Operation("Get operation mode", "Independent of SystemStatus; managementEnabled is a host opt-in.", Ref("OperationModeInfo")),
@@ -32,10 +50,11 @@ internal static class OpenApiDocument
                 ["post"] = ProductInfoUpdateOperation(),
             },
             [RestRoutes.ApiSystemInitialize] = new Dictionary<string, object> { ["post"] = CommandOperation("Initialize simulator", "Moves the simulator from Uninitialized to Ready.") },
-            [RestRoutes.ApiSystemDeinitialize] = new Dictionary<string, object> { ["post"] = CommandOperation("Deinitialize simulator", "Moves the simulator from Ready to Uninitialized and retries cleanup from public Deinitializing recovery state.") },
+            [RestRoutes.ApiSystemDeinitialize] = new Dictionary<string, object> { ["post"] = CommandOperation("Deinitialize simulator", "Moves Ready or Faulted to Uninitialized after cleanup; failures remain Faulted. Overlapping Reset shares its cleanup owner.") },
             [RestRoutes.ApiSystemStart] = new Dictionary<string, object> { ["post"] = CommandOperation("Start run", "Starts a simulated run.", Ref("SystemStartRequest")) },
             [RestRoutes.ApiSystemStop] = new Dictionary<string, object> { ["post"] = CommandOperation("Stop run", "Stops the current simulated run.", Ref("SystemStopRequest")) },
             [RestRoutes.ApiRecipes] = new Dictionary<string, object> { ["get"] = ReadQueryOperation("List available recipes", "RecipeList") },
+            [RestRoutes.ApiSoftwareVersion] = new Dictionary<string, object> { ["get"] = ReadQueryOperation("Read the actual server software version, including build suffix", "SoftwareVersionInfo") },
             [RestRoutes.ApiCurrentRecipe] = new Dictionary<string, object> { ["get"] = ReadQueryOperation("Read the actually loaded recipe", "RecipeInfo") },
             [RestRoutes.ApiCurrentRecipeParameters] = new Dictionary<string, object> { ["get"] = ReadQueryOperation("Read one loaded parameter snapshot; compare recipe and revision across calls", "RecipeParameters") },
             [RestRoutes.ApiResultDetail] = new Dictionary<string, object> { ["get"] = ReadQueryOperation("Read the exact committed ResultId; never select by Lot/Wafer or latest result", "ResultDetail", resultDetail: true) },
@@ -62,6 +81,108 @@ internal static class OpenApiDocument
         {
             schemas = new Dictionary<string, object>
             {
+                ["WorkspaceScopeIdentity"] = ObjectSchema(new Dictionary<string, object>
+                {
+                    ["workspaceId"] = StringSchema("uuid"), ["registrationId"] = StringSchema("uuid"), ["activationId"] = StringSchema("uuid"),
+                }, RequiredWorkspaceScopeFields),
+                ["ControlTarget"] = ObjectSchema(new Dictionary<string, object>
+                {
+                    ["appId"] = StringSchema(), ["instanceId"] = StringSchema(), ["workspaceScope"] = Ref("WorkspaceScopeIdentity"),
+                }, RequiredControlTargetFields),
+                ["ScopedControlRequest"] = ObjectSchema(new Dictionary<string, object>
+                {
+                    ["expectedTarget"] = Ref("ControlTarget"),
+                    ["command"] = new { type = "string", @enum = ScopedCommands },
+                    ["payload"] = new { nullable = true, description = "Start: SystemStartRequest (requestId required); Stop: SystemStopRequest; SetOperationMode: SetOperationModeRequest; SetProductInfo: ProductInfo. Initialize/Reset/Deinitialize: omitted, null or empty object. Other properties, duplicate properties and mismatched command payloads are rejected." },
+                }, RequiredScopedControlFields),
+                ["AlarmCatalog"] = ObjectSchema(new Dictionary<string, object>
+                {
+                    ["appId"] = StringSchema(),
+                    ["instanceId"] = StringSchema(),
+                    ["timestamp"] = StringSchema("date-time"),
+                    ["sources"] = new { type = "array", items = Ref("AlarmSourceDescriptor") },
+                }, RequiredAlarmCatalogFields),
+                ["AlarmSourceDescriptor"] = ObjectSchema(new Dictionary<string, object>
+                {
+                    ["name"] = new { type = "string", description = "Exact case-sensitive event/producer name. No SDK whitelist or customer ID." },
+                    ["source"] = StringSchema(),
+                    ["category"] = new { type = "string", @enum = AlarmCategoryValues },
+                }, RequiredAlarmSourceFields),
+                ["AlarmNotification"] = ObjectSchema(new Dictionary<string, object>
+                {
+                    ["name"] = StringSchema(),
+                    ["source"] = StringSchema(),
+                    ["category"] = new { type = "string", @enum = AlarmCategoryValues },
+                    ["message"] = StringSchema(),
+                    ["state"] = StringSchema(),
+                    ["timestamp"] = StringSchema("date-time"),
+                    ["appId"] = StringSchema(),
+                    ["instanceId"] = StringSchema(),
+                    ["requestId"] = StringSchema(),
+                    ["jobId"] = StringSchema(),
+                    ["captureId"] = StringSchema(),
+                    ["resultId"] = StringSchema(),
+                }, RequiredAlarmNotificationFields),
+                ["DataSourceCatalog"] = ObjectSchema(new Dictionary<string, object>
+                {
+                    ["appId"] = StringSchema(),
+                    ["instanceId"] = StringSchema(),
+                    ["timestamp"] = StringSchema("date-time"),
+                    ["sources"] = new { type = "array", items = Ref("DataSourceDescriptor") },
+                }, ["appId", "instanceId", "timestamp", "sources"]),
+                ["DataSourceDescriptor"] = ObjectSchema(new Dictionary<string, object>
+                {
+                    ["name"] = StringSchema(),
+                    ["kind"] = new { type = "string", @enum = new[] { DataSourceKinds.Live, DataSourceKinds.Result } },
+                    ["type"] = new { type = "string", @enum = new[] { "string", "boolean", "integer", "number", "object", "array" } },
+                    ["availability"] = new { type = "string", @enum = new[] { DataSourceAvailability.Available, DataSourceAvailability.NoCurrentResult, DataSourceAvailability.Unavailable, DataSourceAvailability.MissingValue } },
+                }, ["name", "kind", "type", "availability"]),
+                ["DataSourceValue"] = ObjectSchema(new Dictionary<string, object>
+                {
+                    ["appId"] = StringSchema(),
+                    ["instanceId"] = StringSchema(),
+                    ["timestamp"] = StringSchema("date-time"),
+                    ["name"] = StringSchema(),
+                    ["kind"] = new { type = "string", @enum = new[] { DataSourceKinds.Live, DataSourceKinds.Result } },
+                    ["type"] = new { type = "string", @enum = new[] { "string", "boolean", "integer", "number", "object", "array" } },
+                    ["state"] = StringSchema(),
+                    ["requestId"] = StringSchema(),
+                    ["jobId"] = StringSchema(),
+                    ["captureId"] = StringSchema(),
+                    ["resultId"] = StringSchema(),
+                    ["value"] = new { description = "Owned JSON snapshot matching the declared type. Null is a failure. Result sources require jobId, captureId and the exact requested resultId." },
+                }, ["appId", "instanceId", "timestamp", "name", "kind", "type", "state", "value"]),
+                ["ResultReference"] = ObjectSchema(new Dictionary<string, object>
+                {
+                    ["appId"] = StringSchema(),
+                    ["instanceId"] = StringSchema(),
+                    ["timestamp"] = StringSchema("date-time"),
+                    ["requestId"] = StringSchema(),
+                    ["jobId"] = StringSchema(),
+                    ["captureId"] = StringSchema(),
+                    ["resultId"] = StringSchema(),
+                }, ["appId", "instanceId", "timestamp", "jobId", "captureId", "resultId"]),
+                ["EventCatalog"] = ObjectSchema(new Dictionary<string, object>
+                {
+                    ["appId"] = StringSchema(),
+                    ["instanceId"] = StringSchema(),
+                    ["names"] = new { type = "array", uniqueItems = true, items = StringSchema() },
+                }, ["appId", "instanceId", "names"]),
+                ["EventEnvelope"] = ObjectSchema(new Dictionary<string, object>
+                {
+                    ["type"] = new { type = "string", @enum = new[] { "event" } },
+                    ["name"] = StringSchema(),
+                    ["eventId"] = StringSchema(),
+                    ["timestamp"] = StringSchema("date-time"),
+                    ["appId"] = StringSchema(),
+                    ["instanceId"] = StringSchema(),
+                    ["connectionGeneration"] = StringSchema(),
+                    ["requestId"] = StringSchema(),
+                    ["jobId"] = StringSchema(),
+                    ["captureId"] = StringSchema(),
+                    ["resultId"] = StringSchema(),
+                    ["payload"] = new { type = "object", additionalProperties = true },
+                }, ["type", "name", "eventId", "timestamp", "appId", "instanceId", "connectionGeneration", "payload"]),
                 ["OperationModeInfo"] = ObjectSchema(new Dictionary<string, object>
                 {
                     ["mode"] = new { type = "string", @enum = new[] { OperationModes.Local, OperationModes.Remote } },
@@ -96,6 +217,7 @@ internal static class OpenApiDocument
                         ["slot"] = StringSchema(),
                         ["foupID"] = StringSchema(),
                         ["chamberID"] = StringSchema(),
+                        ["additionalFields"] = new { type = "object", nullable = true, additionalProperties = new { type = "string" } },
                     },
                     RequiredProductInfoFields),
                 ["SystemStatus"] = ObjectSchema(new Dictionary<string, object>
@@ -122,6 +244,8 @@ internal static class OpenApiDocument
                 }),
                 ["CommandResponse"] = ObjectSchema(new Dictionary<string, object>
                 {
+                    ["appId"] = NullableStringSchema(),
+                    ["instanceId"] = NullableStringSchema(),
                     ["jobId"] = NullableStringSchema(),
                     ["captureId"] = NullableStringSchema(),
                     ["operationMode"] = Ref("OperationModeInfo"),
@@ -139,6 +263,8 @@ internal static class OpenApiDocument
                 }),
                 ["SystemStartRequest"] = ObjectSchema(new Dictionary<string, object>
                 {
+                    ["requestId"] = new { type = "string", minLength = 1, description = "Created before sending by the SDK; correlates racing acceptance and work events." },
+                    ["productInfo"] = Ref("ProductInfo"),
                     ["condition"] = NullableStringSchema(),
                     ["runMode"] = NullableStringSchema(),
                     ["inspectionMode"] = new { type = "string", nullable = true, @enum = new[] { InspectionModes.CaptureOnly, InspectionModes.CaptureAndInspect }, description = "Optional per-start selection. Omitted/null preserves recipe behavior; independent of runMode." },
@@ -159,6 +285,7 @@ internal static class OpenApiDocument
                     ["slot"] = StringSchema(),
                     ["foupID"] = StringSchema(),
                     ["chamberID"] = StringSchema(),
+                    ["additionalFields"] = new { type = "object", nullable = true, additionalProperties = new { type = "string" } },
                     ["condition"] = StringSchema(),
                     ["overallResult"] = StringSchema(),
                     ["defectCount"] = IntSchema(),
@@ -173,6 +300,10 @@ internal static class OpenApiDocument
                     ["items"] = new { type = "array", items = Ref("ResultSummary") },
                     ["count"] = IntSchema(),
                 }),
+                ["SoftwareVersionInfo"] = ObjectSchema(new Dictionary<string, object>
+                {
+                    ["version"] = StringSchema(),
+                }, ["version"]),
                 ["RecipeInfo"] = ObjectSchema(new Dictionary<string, object>
                 {
                     ["recipe"] = StringSchema(),
@@ -239,11 +370,32 @@ internal static class OpenApiDocument
         {
             ["200"] = JsonResponse("Snapshot; an empty findings array is valid.", Ref(schema)),
             ["400"] = JsonResponse("invalid_query: query parameters or empty identifier.", Ref("QueryError")),
-            ["404"] = JsonResponse("result_not_found: unknown, uncommitted or outside retained history.", Ref("QueryError")),
+            ["404"] = JsonResponse("result_not_found: unknown or outside retained history.", Ref("QueryError")),
             ["405"] = JsonResponse("invalid_query: GET only; Allow: GET.", Ref("QueryError")),
-            ["409"] = JsonResponse("no_current_recipe or query_not_ready: no loaded recipe or snapshot unavailable during transition.", Ref("QueryError")),
+            ["409"] = JsonResponse("no_current_recipe, query_not_ready or result_not_committed: unavailable snapshot or known capture without a committed result.", Ref("QueryError")),
             ["410"] = JsonResponse("result_deleted: indexed committed artifact deleted.", Ref("QueryError")),
             ["503"] = JsonResponse("query_failed: snapshot read failed, corrupt or inconsistent artifact.", Ref("QueryError")),
+        },
+    };
+
+    private static object DataSourceQueryOperation(string summary, string schema, bool valueQuery = false) => new
+    {
+        summary,
+        description = "Read-only. Names and ResultIds are exact case-sensitive strings. Result values require explicit resultId; no latest-result fallback. Other query parameters and writes are rejected.",
+        parameters = valueQuery ? new object[]
+        {
+            new { name = "name", @in = "query", required = true, schema = StringSchema() },
+            new { name = "resultId", @in = "query", required = false, schema = StringSchema(), description = "Required for a result source; forbidden for a live source." },
+        } : Array.Empty<object>(),
+        responses = new Dictionary<string, object>
+        {
+            ["200"] = JsonResponse("Typed snapshot; empty findings and real zero values are valid.", Ref(schema)),
+            ["400"] = JsonResponse("invalid_query", Ref("QueryError")),
+            ["404"] = JsonResponse("unknown_source or result_not_found", Ref("QueryError")),
+            ["405"] = JsonResponse("invalid_query; Allow: GET", Ref("QueryError")),
+            ["409"] = JsonResponse("no_current_result, result_not_committed, source_unavailable or source_value_missing", Ref("QueryError")),
+            ["410"] = JsonResponse("result_deleted", Ref("QueryError")),
+            ["503"] = JsonResponse("query_failed", Ref("QueryError")),
         },
     };
 

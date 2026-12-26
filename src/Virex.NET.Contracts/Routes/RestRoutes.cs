@@ -2,11 +2,27 @@
 
 public static class RestRoutes
 {
+    public const string ApiScopedControl = "/api/control/scoped";
+    public const string ApiAlarms = "/api/alarms";
+    public const string ApiSystemReset = "/api/system/reset";
+    public const string ApiDataSources = "/api/data-sources";
+    public const string ApiDataSourceValue = "/api/data-sources/value";
+    public const string ApiCurrentResult = "/api/data-sources/current-result";
+
+    public static string DataSourceValue(string name, string? resultId = null)
+    {
+        if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("A source name is required.", nameof(name));
+        if (resultId is not null && string.IsNullOrWhiteSpace(resultId)) throw new ArgumentException("An explicit result identifier must not be blank.", nameof(resultId));
+        return ApiDataSourceValue + "?name=" + Uri.EscapeDataString(name)
+            + (resultId is null ? string.Empty : "&resultId=" + Uri.EscapeDataString(resultId));
+    }
+    public const string ApiEvents = "/api/events";
     public const string ApiOperationMode = "/api/operation-mode";
     public const string Health = "/health";
     public const string OpenApiJson = "/openapi/v1.json";
     public const string Scalar = "/scalar";
     public const string ApiStatus = "/api/status";
+    public const string ApiSoftwareVersion = "/api/software-version";
     public const string ApiError = "/api/error";
     public const string ApiProductInfo = "/api/product-info";
     public const string ApiSystemInitialize = "/api/system/initialize";
