@@ -21,7 +21,7 @@ Not allowed:
 ## Compatibility
 
 - `Virex.NET.Contracts` and `Virex.NET.Client` target `netstandard2.0`.
-- `Virex.NET.Simulator.WPF` targets `.NET Framework 4.8`, `.NET 8 Windows`, and `.NET 10 Windows`.
+- `Virex.NET.Simulator.WPF` targets `.NET Framework 4.8` and `.NET 10 Windows`.
 - Samples can target modern .NET for easy local execution.
 
 ## Verification

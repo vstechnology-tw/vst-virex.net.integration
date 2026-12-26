@@ -2,7 +2,7 @@
 
 The 2.4.0 public contract includes [exact-name event discovery/subscriptions](event-subscriptions.md), [live and explicitly selected result sources](data-sources.md), and [Alarm discovery and two-stage recovery](alarms.md). Commands and queries use REST; these event subscriptions use TCP/NDJSON. Old samples remain transport demonstrations. Their polling delays do not prove capture readiness, and old SDK/wire compatibility is not a required 2.4.0 gate.
 
-Contracts/Client remain netstandard2.0. Simulator targets remain net48, net8.0-windows and net10.0-windows. A build proves compilation for its target; record RuntimeInformation.FrameworkDescription, Environment.Version and loaded binary hashes for every runtime check. Missing desktop SDK, reference assemblies or native runtime remains an exact recorded limitation. Do not install a runtime or hide an environment failure to turn it into PASS.
+Contracts/Client remain netstandard2.0. Simulator targets are net48 and net10.0-windows. A build proves compilation for its target; record RuntimeInformation.FrameworkDescription, Environment.Version and loaded binary hashes for every runtime check. Missing desktop SDK, reference assemblies or native runtime remains an exact recorded limitation. Do not install a runtime or hide an environment failure to turn it into PASS.
 
 Use one clean source commit for the packages, Simulator and documentation. Build both release packages as `2.4.0` without a version suffix. Check that the Client nuspec references Contracts 2.4.0. Keep local verification packages and caches separate from shared feeds and caches.
 

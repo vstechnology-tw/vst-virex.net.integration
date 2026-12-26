@@ -17,7 +17,6 @@
 | 檔案 | Runtime | 使用時機 |
 | --- | --- | --- |
 | [`Virex.NET.Simulator-v2.4.0-net48-win-x64.zip`](https://github.com/vstechnology-tw/vst-virex.net.integration/releases/download/v2.4.0/Virex.NET.Simulator-v2.4.0-net48-win-x64.zip) | .NET Framework 4.8 | 目標 Windows 已安裝 .NET Framework 4.8 時使用。 |
-| [`Virex.NET.Simulator-v2.4.0-net8.0-windows-win-x64-self-contained.zip`](https://github.com/vstechnology-tw/vst-virex.net.integration/releases/download/v2.4.0/Virex.NET.Simulator-v2.4.0-net8.0-windows-win-x64-self-contained.zip) | .NET 8 Windows | 需要內含 runtime 的目前 Windows 建置時使用。 |
 | [`Virex.NET.Simulator-v2.4.0-net10.0-windows-win-x64-self-contained.zip`](https://github.com/vstechnology-tw/vst-virex.net.integration/releases/download/v2.4.0/Virex.NET.Simulator-v2.4.0-net10.0-windows-win-x64-self-contained.zip) | .NET 10 Windows | 需要驗證最新支援 Windows target 時使用。 |
 
 下載後：

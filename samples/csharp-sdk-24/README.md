@@ -26,10 +26,10 @@ $configXml = @"
 [IO.File]::WriteAllText($nugetConfig, $configXml, [Text.UTF8Encoding]::new($true))
 dotnet restore samples/csharp-sdk-24/CSharpSdk24Sample.csproj -p:VirexPackageVersion=$version --configfile $nugetConfig --packages ./artifacts/consumer-cache
 dotnet build samples/csharp-sdk-24/CSharpSdk24Sample.csproj --no-restore -p:VirexPackageVersion=$version
-dotnet samples/csharp-sdk-24/bin/Debug/net8.0/CSharpSdk24Sample.dll http://127.0.0.1:<owned-rest-port>/ 127.0.0.1 <owned-tcp-port> ./artifacts/consumer-report.json
+dotnet samples/csharp-sdk-24/bin/Debug/net10.0/CSharpSdk24Sample.dll http://127.0.0.1:<owned-rest-port>/ 127.0.0.1 <owned-tcp-port> ./artifacts/consumer-report.json
 ```
 
-The report records the target framework separately from the actual execution host and loaded Client/Contracts/sample SHA256. Inspect `obj/project.assets.json`, the packages' nuspec files, and those loaded hashes against the release artifacts. Keep the configured roll-forward policy visible. A net8 target running on a .NET 10 host is not native .NET 8 validation.
+The report records the target framework separately from the actual execution host and loaded Client/Contracts/sample SHA256. Inspect `obj/project.assets.json`, the packages' nuspec files, and those loaded hashes against the release artifacts. Keep the configured roll-forward policy visible.
 
 This explicit config applies only to this restore. It does not change global/repository NuGet sources or audit policy. It also avoids SDK source-argument URL normalization differences. Preserve a failed restore with its exact command and diagnostics; do not treat it as a package-consumer PASS.
 

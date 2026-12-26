@@ -28,6 +28,17 @@ internal static class Program
         {
             using var http = new HttpClient { BaseAddress = new Uri(prefix) };
             var client = new VirexRestClient(http);
+            Console.WriteLine(System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription);
+            foreach (var name in new[] { " source / 零 value ", " factory.extra / Δ? ", " / 零+&?%🚀 " })
+            {
+                using (var value = JsonDocument.Parse("0"))
+                    await session.ConfigureLiveDataSourceAsync(name, "integer", value.RootElement);
+                using var response = await http.GetAsync(RestRoutes.DataSourceValue(name));
+                response.EnsureSuccessStatusCode();
+                var actual = ProtocolJson.Deserialize<DataSourceValue>(await response.Content.ReadAsStringAsync())!;
+                Require(actual.Name == name, "HTTP exact UTF-8 name");
+                Require((await client.ReadDataSourceAsync(name)).Name == name, "SDK exact UTF-8 name");
+            }
             Require((await client.GetRecipesAsync()).Count >= 2, "Recipe catalog");
             try
             {

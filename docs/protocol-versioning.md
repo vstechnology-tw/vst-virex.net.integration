@@ -20,7 +20,7 @@ Use semantic versioning for public package and protocol changes.
 
 ## Version 2.3.0
 
-Adds public recipe/result queries, per-start inspectionMode, opt-in Local/Remote source policy, and correlated captureReady/captureCompleted events. The simulator window exposes these operations, keeps omission/default behavior, and joins its owned runs on close. Contracts/Client remain netstandard2.0; Simulator builds remain net48, net8.0-windows and net10.0-windows.
+Adds public recipe/result queries, per-start inspectionMode, opt-in Local/Remote source policy, and correlated captureReady/captureCompleted events. The simulator window exposes these operations, keeps omission/default behavior, and joins its owned runs on close. Contracts/Client remain netstandard2.0; Simulator builds target net48 and net10.0-windows. Version 2.4.0 no longer ships a .NET 8 Simulator or runs tests on .NET 8.
 
 ## Published release notes
 

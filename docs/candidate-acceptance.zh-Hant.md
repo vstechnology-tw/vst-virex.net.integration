@@ -2,7 +2,7 @@
 
 2.4.0 公開契約包含 [完整名稱事件清單與訂閱](event-subscriptions.md)、[即時值與明確結果來源](data-sources.zh-Hant.md)，以及 [Alarm 清單與兩段復機](alarms.zh-Hant.md)。命令／查詢使用 REST；這些事件訂閱使用 TCP/NDJSON。舊 samples 保留為 transport 示範。固定等待時間不能證明可取像，舊 SDK／wire 相容性也不是本輪必要 gate。
 
-Contracts／Client 保持 netstandard2.0；Simulator 保持 net48、net8.0-windows、net10.0-windows。Build 只證明目標可以編譯。每項 runtime check 分別記錄 target framework、RuntimeInformation.FrameworkDescription、Environment.Version 與实际載入 binary SHA256。缺 reference assemblies、desktop SDK 或原生 runtime 時保留精確限制，不能補成 PASS，也不安裝 runtime 或隱藏環境失敗。
+Contracts／Client 保持 netstandard2.0；Simulator 提供 net48 與 net10.0-windows。Build 只證明目標可以編譯。每項 runtime check 分別記錄 target framework、RuntimeInformation.FrameworkDescription、Environment.Version 與实际載入 binary SHA256。缺 reference assemblies、desktop SDK 或原生 runtime 時保留精確限制，不能補成 PASS，也不安裝 runtime 或隱藏環境失敗。
 
 套件、Simulator 與文件使用同一乾淨 source commit。兩個正式套件均使用不帶後綴的 `2.4.0`，並核對 Client 的 nuspec 相依版本為 Contracts 2.4.0。本機驗證的套件與快取須和共用來源及快取隔離。
 

@@ -20,7 +20,7 @@
 
 ## Version 2.3.0
 
-新增公開 recipe/result 查詢、每次 Start 的 inspectionMode、opt-in Local/Remote 來源授權，以及可關聯的 captureReady/captureCompleted。模擬器介面提供這些操作，保留省略與預設行為，並在關閉時等待自己的執行排空。Contracts/Client 保持 netstandard2.0；Simulator 保持 net48、net8.0-windows、net10.0-windows。
+新增公開 recipe/result 查詢、每次 Start 的 inspectionMode、opt-in Local/Remote 來源授權，以及可關聯的 captureReady/captureCompleted。模擬器介面提供這些操作，保留省略與預設行為，並在關閉時等待自己的執行排空。Contracts/Client 保持 netstandard2.0；Simulator 提供 net48 與 net10.0-windows。2.4.0 不再提供 .NET 8 版模擬器，也不在 .NET 8 上測試。
 
 ## 已發布版本說明
 
