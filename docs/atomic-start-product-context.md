@@ -1,6 +1,6 @@
 # Atomic Start product context
 
-`SystemStartRequest.ProductInfo` is optional. When omitted/null, Start uses the current product as before. When supplied, a receiver must accept the complete product context together with the work under its existing admission lock, copy the additional-field dictionary, and persist that accepted snapshot with each result. A rejected Start must not replace current product information.
+`SystemStartRequest.ProductInfo` is optional. When omitted or null, Start uses the current product. When supplied, the receiver copies `AdditionalFields` and saves the accepted product snapshot with each result. A Start rejected before the product is committed leaves the current product unchanged. Virex can commit the product before the final Start checks. If those checks reject the request, the new product remains current. Use `productInfoChanged` or query ProductInfo to confirm the current product. See [Command completion and errors](communication-errors.md).
 
 `ProductInfo.AdditionalFields` and `ResultSummary.AdditionalFields` are optional generic string maps. Keys are application-defined and nonempty. Missing fields and fields containing an empty string are different; null values are invalid. `ProductInfo.Snapshot()` owns a read-only dictionary copy. Existing six field names retain their meaning.
 

@@ -17,7 +17,7 @@
 
 Simulator 預設公開即時字串 `system.state`、結果陣列 `result.findings` 及結果物件 `result.detail`。結果沿用既有公開 `ResultDetail`／`ResultSummary`／Findings。零 Findings 是有效結果。Host 可用 `ConfigureLiveDataSourceAsync` 設定明確合成值，或用 `ConfigureResultDataSourceAsync` 為 `detail`、`summary`、`findings` 投影指定自訂名稱。設定只在 Uninitialized／Ready 執行；即時及結果名稱不能衝突。設定會 clone JSON，並驗證宣告型別。這些是合成測試來源，不含客戶 ID、公式或私有結果模型。
 
-Start 受理後，目前結果來源立即變成 `no_current_result`。拒絕 Start 或受理前取消不使舊目前結果失效。只有受理工作真正提交的結果可成為目前結果。Stop、取消及舊 timer callback 不能恢復舊工作。CaptureOnly 不提交結果。讀取明確歷史 ID 不會更改目前結果身分。
+Start 受理後，目前結果來源立即變成 `no_current_result`。Simulator 拒絕 Start 或在受理前取消時，會保留先前的目前結果。正式 Virex 若已切換配方或產品，之後才在最後檢查時拒絕 Start，查詢目前結果會回傳 `no_current_result`（HTTP 409）。仍可用明確的 `resultId` 查詢尚未刪除的歷史結果。只有受理工作真正提交的結果可成為目前結果。Stop、取消及舊 timer callback 不能恢復舊工作。CaptureOnly 不提交結果。讀取明確歷史 ID 不會更改目前結果身分。
 
 Simulator 每 session 保留最多 100 個已提交結果及 100 個近期取像身分。已知但未提交回 `result_not_committed`；未知或過期 ID 回 `result_not_found`。新 instance 使用新 `instanceId`，沒有目前結果或歷史索引。關聯 Start、TCP `resultCreated` 與讀值時須核對 App／instance／工作／取像／結果 ID，不以 Lot／Wafer 名稱推定。
 

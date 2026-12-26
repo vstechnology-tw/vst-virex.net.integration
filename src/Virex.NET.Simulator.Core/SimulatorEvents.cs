@@ -132,7 +132,7 @@ public sealed partial class SimulatorSession
 
     private void EmitEventCore(string name, string payloadJson, string? requestId,
         string? jobId, string? captureId, string? resultId, bool alarmProducer,
-        WorkspaceScopeIdentity? sourceScope = null, string? sourceOperationContext = null)
+        WorkspaceScopeIdentity? sourceScope = null, string? sourceOperationContext = null, bool isolateObservers = false)
     {
         if (sourceOperationContext is not null && !OperationContexts.IsValid(sourceOperationContext))
             throw new ArgumentException("Unknown accepted operation context.", nameof(sourceOperationContext));
@@ -145,15 +145,20 @@ public sealed partial class SimulatorSession
             if (!_eventNames.Contains(name)) throw new ArgumentException("Unknown event name.", nameof(name));
             if (!alarmProducer && _alarmSources.ContainsKey(name))
                 throw new ArgumentException("Alarm names require their classified producer.", nameof(name));
-            EventProduced?.Invoke(this, new EventEnvelope
+            if (EventProduced is null) return;
+            var eventId = Guid.NewGuid().ToString("N");
+            var timestamp = DateTimeOffset.UtcNow;
+            EventEnvelope CreateEnvelope() => new EventEnvelope
             {
-                Name = name, EventId = Guid.NewGuid().ToString("N"), Timestamp = DateTimeOffset.UtcNow,
+                Name = name, EventId = eventId, Timestamp = timestamp,
                 AppId = AppId, InstanceId = InstanceId,
                 WorkspaceScope = (sourceScope ?? _workspaceScope).Snapshot(), RequestId = requestId,
                 JobId = jobId, CaptureId = captureId, ResultId = resultId,
                 OperationContext = sourceOperationContext,
                 Payload = document.RootElement.Clone(),
-            });
+            };
+            if (isolateObservers) NotifyStartObservers(EventProduced, CreateEnvelope);
+            else EventProduced?.Invoke(this, CreateEnvelope());
         }
     }
 }

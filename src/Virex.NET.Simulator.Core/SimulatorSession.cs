@@ -341,6 +341,11 @@ public sealed partial class SimulatorSession
             ProductInfo = acceptedProduct.Snapshot();
             if (suppliedProduct is not null) LoadRecipe(ProductInfo.RecipeOr);
             _currentResultId = null;
+            if (suppliedProduct is not null)
+            {
+                LogEvent("productInfoChanged", acceptedProduct, isolateObservers: true);
+                NotifyStartObservers(ProductInfoChanged, () => acceptedProduct.Snapshot());
+            }
             await FireAsync(SimulatorTrigger.Start).ConfigureAwait(false);
             AnnounceCaptureReady();
             if (runMode == ControlRunModes.SingleRun)
@@ -861,10 +866,23 @@ public sealed partial class SimulatorSession
 
     private void LogMessage(string message) => Log?.Invoke(this, message);
 
-    private void LogEvent<T>(string eventType, T payload)
+    private void NotifyStartObservers<T>(EventHandler<T>? observers, Func<T> snapshot)
+    {
+        if (observers is null) return;
+        foreach (EventHandler<T> observer in observers.GetInvocationList())
+        {
+            var value = snapshot();
+            try { observer(this, value); }
+            catch (Exception error) { System.Diagnostics.Trace.TraceWarning("Start observer failed: {0}", error.GetType().Name); }
+        }
+    }
+
+    private void LogEvent<T>(string eventType, T payload, bool isolateObservers = false)
     {
         var json = ProtocolJson.Serialize(payload);
-        LogMessage($"Event: {eventType} payload={json}");
+        var message = $"Event: {eventType} payload={json}";
+        if (isolateObservers) NotifyStartObservers(Log, () => message);
+        else LogMessage(message);
         if (payload is CommandResponse response)
         {
             // A rejected command has its own scope; it never borrows an active run.
@@ -880,8 +898,8 @@ public sealed partial class SimulatorSession
             : payload is CaptureCompletedInfo completed ? completed.CaptureId
             : payload is ImageGrabbedInfo image ? image.CaptureId : work?.CaptureId;
         if (!_shutdownRequested)
-            EmitEvent(eventType, json, work?.RequestId, job, capture, (payload as ResultSummary)?.ResultId,
-                work?.WorkspaceScope, work?.OperationContext);
+            EmitEventCore(eventType, json, work?.RequestId, job, capture, (payload as ResultSummary)?.ResultId,
+                false, work?.WorkspaceScope, work?.OperationContext, isolateObservers);
     }
 
     private static bool Match(string value, string? filter) =>
