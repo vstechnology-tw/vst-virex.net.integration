@@ -153,6 +153,8 @@ nav:
       - Operation Mode: operation-mode.md
       - Capture Lifecycle: capture-lifecycle.md
       - Recipe / Result Queries: read-only-queries.md
+      - Data Sources: data-sources.md
+      - Alarm / Recovery: alarms.md
       - TCP Socket: tcp-socket.md
       - MQTT Protocol: mqtt-events.md
   - Payload Reference:
@@ -176,6 +178,7 @@ nav:
               - ResultList: payloads/results/result-list.md
   - SDK:
       - C# SDK Guide: csharp-sdk.md
+  - Release Acceptance: candidate-acceptance.md
   - Samples: samples.md
   - Validation Checklist: validation-checklist.md
   - Versioning: protocol-versioning.md

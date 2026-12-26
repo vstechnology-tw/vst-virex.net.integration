@@ -22,7 +22,10 @@ TCP `Send*Async` 只代表已送出資料，必須接收完成事件或 `command
 失敗當成系統已解除初始化，也不能把查詢失敗當成「成功但没有資料」。
 
 ProductInfo 完成後才發出 `productInfoChanged`，更新中會拒絕 Start。Start 接受時
-保存產品資料快照，後續結果沿用該快照。Stop 需要 Running；支援來源準備的服務也可
+保存產品資料快照，後續結果沿用該快照。若 Start 明確帶入 ProductInfo，成功時會在
+進入 Running 前發出 `productInfoChanged`，即使內容相同也會發出。
+Virex 可能在最後的 Start 檢查前就提交產品資料，因此 Start 被拒不代表產品未變，
+請以 `productInfoChanged` 或 ProductInfo 查詢結果為準。Stop 需要 Running；支援來源準備的服務也可
 接受 Stop 取消尚在準備中的 Start。Deinitialize 需要 Ready 或進行中／可重試的復原。
 
 `imageGrabbed.captureId` 是取像群組識別碼，供後續 result summary 關聯。多來源事件

@@ -16,6 +16,6 @@ REST, TCP and MQTT connections are always external, including loopback. Request 
 
 REST apply returns CommandResponse (400 invalid mode/payload, 409 source/state refusal); TCP apply returns `commandResponse` with requestId, including rejection; MQTT uses the existing correlated response envelope. Null, omitted, blank, unknown or differently cased modes are invalid. Changed mode is observable as `operationModeChanged` on TCP and the MQTT child topic of that name. Events are live notifications; reconnecting clients query applied state.
 
-SDK: VirexClient / VirexRestClient, VirexTcpEventClient and VirexMqttCommandClient expose GetOperationModeAsync and SetOperationModeAsync. Existing method signatures are retained. Contracts and Client remain netstandard2.0.
+SDK: VirexClient / VirexRestClient, VirexTcpEventClient and VirexMqttCommandClient expose GetOperationModeAsync and SetOperationModeAsync. Existing method signatures are retained. Contracts and Client target net10.0.
 
 Simulator Core: construct `new SimulatorSession(root, operationManagementEnabled: true)` to opt in. Trusted host code uses the *FromSourceAsync methods with OperationSource.Local; invalid source enum values are refused. The existing constructor remains unmanaged. Simulator executable accepts `--manage-operation-mode`; existing buttons use the local entry point. It has no new mode UI. App UI/actual permission integration belongs to App #282 and must preserve these semantics. No AML acknowledgement, strings, EC or SV mappings are defined here.

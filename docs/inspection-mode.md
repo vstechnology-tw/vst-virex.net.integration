@@ -22,4 +22,4 @@ TCP formatter: `TcpSocketEventFormatter.FormatStartCommand(condition, runMode, i
 
 The Simulator snapshots each accepted selection. `captureOnly` emits `imageGrabbed`, saves BMP/JPEG and a `.capture.json` diagnostic, returns to Ready after `single`, and continues capturing until Stop for `continue`. It does not emit `resultCreated`, add result history, or write inspection ResultDetail JSON. `captureAndInspect` and omission preserve the Simulator's existing normal result flow. A later start cannot inherit an earlier selection. Simulator artifacts are synthetic; this does not verify real camera or private App inspection behavior.
 
-This change is stacked on the approved Integration #44 revision `e4982b367c7576674d7d250161a3ca1510230fe5`. Candidate packages include those read-only query APIs. App #281 consumes the new candidate and verifies its actual execution context separately.
+Version 2.4.0 includes the read-only query APIs from Integration #44. Verify the actual execution context separately in the consuming App.

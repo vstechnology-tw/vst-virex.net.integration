@@ -1,4 +1,6 @@
-# 샘플
+﻿# 샘플
+
+2.4.0 [릴리스 검증(영문)](candidate-acceptance.md) 및 `samples/csharp-sdk-24`는 REST, 정확한 이름의 TCP 이벤트, 명시적 ResultId, Alarm 및 두 단계 복구를 사용합니다. 이전 SDK/wire 호환성은 2.4.0 필수 검증이 아닙니다.
 
 샘플 프로젝트는 공개 ProductInfo, 수명 주기, 이벤트 및 결과 계약을 완전하고 실행 가능한 형태로 보여줍니다.
 
@@ -19,10 +21,10 @@
 
 | 언어 / transport | 전체 소스 | 종속성 및 빌드 |
 | --- | --- | --- |
-| C# SDK | [Program.cs](https://github.com/vstechnology-tw/vst-virex.net.integration/blob/main/samples/csharp-sdk/Program.cs) · [project](https://github.com/vstechnology-tw/vst-virex.net.integration/blob/main/samples/csharp-sdk/CSharpSdkSample.csproj) | .NET 8 및 `Virex.NET.Client` project reference. |
-| C# raw REST | [Program.cs](https://github.com/vstechnology-tw/vst-virex.net.integration/blob/main/samples/csharp-raw-rest/Program.cs) · [project](https://github.com/vstechnology-tw/vst-virex.net.integration/blob/main/samples/csharp-raw-rest/CSharpRawRestSample.csproj) | .NET 8 및 `Virex.NET.Contracts` project reference. |
-| C# raw TCP | [Program.cs](https://github.com/vstechnology-tw/vst-virex.net.integration/blob/main/samples/csharp-raw-tcp/Program.cs) · [project](https://github.com/vstechnology-tw/vst-virex.net.integration/blob/main/samples/csharp-raw-tcp/CSharpRawTcpSample.csproj) | .NET 8 및 `Virex.NET.Contracts` project reference. |
-| C# raw MQTT | [Program.cs](https://github.com/vstechnology-tw/vst-virex.net.integration/blob/main/samples/csharp-raw-mqtt/Program.cs) · [project](https://github.com/vstechnology-tw/vst-virex.net.integration/blob/main/samples/csharp-raw-mqtt/CSharpRawMqttSample.csproj) | .NET 8, MQTTnet 및 `Virex.NET.Contracts` project reference. |
+| C# SDK | [Program.cs](https://github.com/vstechnology-tw/vst-virex.net.integration/blob/main/samples/csharp-sdk/Program.cs) · [project](https://github.com/vstechnology-tw/vst-virex.net.integration/blob/main/samples/csharp-sdk/CSharpSdkSample.csproj) | .NET 10 및 `Virex.NET.Client` project reference. |
+| C# raw REST | [Program.cs](https://github.com/vstechnology-tw/vst-virex.net.integration/blob/main/samples/csharp-raw-rest/Program.cs) · [project](https://github.com/vstechnology-tw/vst-virex.net.integration/blob/main/samples/csharp-raw-rest/CSharpRawRestSample.csproj) | .NET 10 및 `Virex.NET.Contracts` project reference. |
+| C# raw TCP | [Program.cs](https://github.com/vstechnology-tw/vst-virex.net.integration/blob/main/samples/csharp-raw-tcp/Program.cs) · [project](https://github.com/vstechnology-tw/vst-virex.net.integration/blob/main/samples/csharp-raw-tcp/CSharpRawTcpSample.csproj) | .NET 10 및 `Virex.NET.Contracts` project reference. |
+| C# raw MQTT | [Program.cs](https://github.com/vstechnology-tw/vst-virex.net.integration/blob/main/samples/csharp-raw-mqtt/Program.cs) · [project](https://github.com/vstechnology-tw/vst-virex.net.integration/blob/main/samples/csharp-raw-mqtt/CSharpRawMqttSample.csproj) | .NET 10, MQTTnet 및 `Virex.NET.Contracts` project reference. |
 | Python raw REST | [main.py](https://github.com/vstechnology-tw/vst-virex.net.integration/blob/main/samples/python-raw-rest/main.py) | Python 표준 라이브러리만 사용합니다. |
 | Python raw TCP | [main.py](https://github.com/vstechnology-tw/vst-virex.net.integration/blob/main/samples/python-raw-tcp/main.py) | Python 표준 라이브러리만 사용합니다. |
 | Python raw MQTT | [main.py](https://github.com/vstechnology-tw/vst-virex.net.integration/blob/main/samples/python-raw-mqtt/main.py) | Python 표준 라이브러리만 사용하며 필요한 MQTT 교환을 직접 구현합니다. |

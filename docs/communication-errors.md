@@ -34,9 +34,13 @@ successful results.
 
 ProductInfo completes before `productInfoChanged` is emitted. Start is rejected
 while ProductInfo is updating. An accepted Start retains that product snapshot
-for its results. Stop requires Running; a service with source preparation may
+for its results. When Start explicitly supplies ProductInfo, a successful Start
+emits `productInfoChanged` before entering Running, even for unchanged values.
+Virex can commit the product before the final Start checks. A rejection does
+not guarantee the product stayed unchanged; check `productInfoChanged` or
+query ProductInfo. Stop requires Running; a service with source preparation may
 also accept Stop to cancel an outstanding Start before it enters Running.
-Deinitialize requires Ready or an active/retryable deinitialization.
+Deinitialize requires Ready, Faulted, or an active deinitialization. Classified faults use [explicit two-stage recovery](alarms.md): Reset completes stop/cleanup and returns Uninitialized; Initialize completes separately before Ready.
 
 `imageGrabbed.captureId` identifies the acquisition group and is shared by related
 result summaries. Multi-source image events may share a captureId and include

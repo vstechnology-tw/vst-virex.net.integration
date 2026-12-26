@@ -40,6 +40,26 @@ public sealed class VirexClient : IDisposable
 
     public VirexMqttCommandClient MqttCommands { get; }
 
+    public Task<EventCatalog> GetEventCatalogAsync(CancellationToken cancellationToken = default) =>
+        Rest.GetEventCatalogAsync(cancellationToken);
+
+    /// <summary>Discovers exact Alarm event names. Uses the ordinary TCP subscription API; no name whitelist.</summary>
+    public Task<AlarmCatalog> GetAlarmsAsync(CancellationToken cancellationToken = default) =>
+        Rest.GetAlarmsAsync(cancellationToken);
+
+    /// <summary>See VirexRestClient.ResetAsync. Cancellation ends waiting; admitted server cleanup still completes.</summary>
+    public Task<CommandResponse> ResetAsync(CancellationToken cancellationToken = default) =>
+        Rest.ResetAsync(cancellationToken);
+
+    public Task<DataSourceCatalog> GetDataSourcesAsync(CancellationToken cancellationToken = default) =>
+        Rest.GetDataSourcesAsync(cancellationToken);
+
+    public Task<ResultReference> GetCurrentResultAsync(CancellationToken cancellationToken = default) =>
+        Rest.GetCurrentResultAsync(cancellationToken);
+
+    public Task<DataSourceValue> ReadDataSourceAsync(string name, string? resultId = null, CancellationToken cancellationToken = default) =>
+        Rest.ReadDataSourceAsync(name, resultId, cancellationToken);
+
     public Task<OperationModeInfo> GetOperationModeAsync(CancellationToken cancellationToken = default) =>
         Rest.GetOperationModeAsync(cancellationToken);
 
@@ -57,6 +77,10 @@ public sealed class VirexClient : IDisposable
 
     public Task<RecipeList> GetRecipesAsync(CancellationToken cancellationToken = default) =>
         Rest.GetRecipesAsync(cancellationToken);
+
+    /// <summary>REST-only query of the addressed App's version; it is independent of the selected command transport.</summary>
+    public Task<SoftwareVersionInfo> GetSoftwareVersionAsync(CancellationToken cancellationToken = default) =>
+        Rest.GetSoftwareVersionAsync(cancellationToken);
 
     public Task<RecipeInfo> GetCurrentRecipeAsync(CancellationToken cancellationToken = default) =>
         Rest.GetCurrentRecipeAsync(cancellationToken);

@@ -25,9 +25,9 @@ public sealed class OperationModeTests
         var first = session.DeinitializeFromSourceAsync(OperationSource.Local);
         var second = session.DeinitializeFromSourceAsync(OperationSource.Local);
         Assert.Same(first, second);
-        Assert.Equal(CommandErrorCodes.RequiresDeinitialize, (await first).ErrorCode);
-        Assert.Equal(CommandErrorCodes.RequiresDeinitialize, (await second).ErrorCode);
-        Assert.Equal(SimulatorState.Deinitializing, session.State);
+        Assert.Equal(CommandErrorCodes.CleanupFailed, (await first).ErrorCode);
+        Assert.Equal(CommandErrorCodes.CleanupFailed, (await second).ErrorCode);
+        Assert.Equal(SimulatorState.Faulted, session.State);
         Assert.True((await session.DeinitializeFromSourceAsync(OperationSource.Local)).Accepted);
         Assert.Equal(SimulatorState.Uninitialized, session.State);
     }
@@ -42,10 +42,10 @@ public sealed class OperationModeTests
         try
         {
             await session.InitializeFromSourceAsync(OperationSource.Local);
-            session.StatusChanged += (_, status) => { if (status.State == SystemStates.Ready) stopped.TrySetResult(); };
+            session.EventProduced += (_, value) => { if (value.Name == "simulator.persistenceFailed") stopped.TrySetResult(); };
             Assert.True((await session.StartFromSourceAsync(new SystemStartRequest { RunMode = ControlRunModes.Continue }, OperationSource.Local)).Accepted);
             await stopped.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            Assert.Equal(SimulatorState.Ready, session.State);
+            Assert.Equal(SimulatorState.Faulted, session.State);
             Assert.True(session.Error.HasError);
             Assert.Empty(session.Results);
         }
@@ -200,11 +200,11 @@ internal sealed class PublicTransportFixture : IAsyncDisposable
     private readonly EmbeddedMqttBroker _broker;
     private readonly MqttSimulatorPublisher _publisher;
 
-    private PublicTransportFixture(bool managed)
+    private PublicTransportFixture(bool managed, string? resultRootDirectory = null)
     {
         Root = Path.Combine(Path.GetTempPath(), "virex-public-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Root);
-        Session = new SimulatorSession(Root, managed);
+        Session = new SimulatorSession(resultRootDirectory ?? Root, managed);
         var options = new VirexClientOptions { RestBaseUrl = "http://127.0.0.1:" + FreePort() + "/", TcpPort = FreePort(), MqttPort = FreePort(), MqttTopic = "test-" + Guid.NewGuid().ToString("N") };
         Client = new VirexClient(options);
         Http = new HttpClient { BaseAddress = new Uri(options.RestBaseUrl) };
@@ -219,9 +219,9 @@ internal sealed class PublicTransportFixture : IAsyncDisposable
     public VirexClient Client { get; }
     public HttpClient Http { get; }
 
-    public static async Task<PublicTransportFixture> CreateAsync(bool managed)
+    public static async Task<PublicTransportFixture> CreateAsync(bool managed, string? resultRootDirectory = null)
     {
-        var fixture = new PublicTransportFixture(managed);
+        var fixture = new PublicTransportFixture(managed, resultRootDirectory);
         await fixture._rest.StartAsync();
         await fixture._tcp.StartAsync();
         await fixture._broker.StartAsync();

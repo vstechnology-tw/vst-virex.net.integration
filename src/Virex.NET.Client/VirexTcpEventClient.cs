@@ -5,7 +5,7 @@ using Virex.NET.Contracts;
 
 namespace Virex.NET.Client;
 
-public sealed class VirexTcpEventClient
+public sealed partial class VirexTcpEventClient
 {
     private readonly VirexClientOptions _options;
 
@@ -31,7 +31,7 @@ public sealed class VirexTcpEventClient
     public async Task RunAsync(CancellationToken cancellationToken = default)
     {
         using var client = new TcpClient();
-        // .NET Framework NetworkStream reads do not interrupt on token cancellation.
+        // Closing the socket on cancellation ends connect and read together.
         using var registration = cancellationToken.Register(client.Dispose);
         try
         {
@@ -70,6 +70,9 @@ public sealed class VirexTcpEventClient
 
     public async Task SendStartAsync(string? condition, string? runMode, CancellationToken cancellationToken = default) =>
         await SendFrameAsync(TcpSocketEventFormatter.FormatStartCommand(condition, runMode), cancellationToken).ConfigureAwait(false);
+
+    public Task SendStartWithOptionsAsync(SystemStartRequest request, CancellationToken cancellationToken = default) =>
+        SendFrameAsync(TcpSocketEventFormatter.FormatStartWithOptionsCommand(request ?? throw new ArgumentNullException(nameof(request))), cancellationToken);
 
     public async Task SendStopAsync(CancellationToken cancellationToken = default) =>
         await SendFrameAsync(TcpSocketEventFormatter.FormatStopCommand(), cancellationToken).ConfigureAwait(false);
@@ -166,7 +169,7 @@ public sealed class VirexTcpEventClient
         }
     }
 
-    private async Task<string?> ReadFrameAsync(Stream stream, CancellationToken cancellationToken)
+    internal async Task<string?> ReadFrameAsync(Stream stream, CancellationToken cancellationToken)
     {
         var bytes = new List<byte>();
         var buffer = new byte[1];

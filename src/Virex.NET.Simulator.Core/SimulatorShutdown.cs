@@ -1,4 +1,4 @@
-using Virex.NET.Contracts;
+﻿using Virex.NET.Contracts;
 using System.Runtime.ExceptionServices;
 
 namespace Virex.NET.Simulator.Core;
@@ -7,14 +7,17 @@ public sealed partial class SimulatorSession
 {
     private readonly object _shutdownGate = new object();
     private readonly List<Task> _runTasks = new List<Task>();
+    // Unsuccessful runs already reported by Reset. They stay in _runTasks for host shutdown.
+    private readonly HashSet<Task> _runFailuresReportedByReset = new HashSet<Task>();
+    private readonly List<Exception> _startObserverFailures = new List<Exception>();
     private volatile bool _shutdownRequested;
     private Task? _shutdownTask;
 
     /// <summary>
     /// Permanently closes this session for its trusted host. Cancels and joins simulated
     /// runs without changing operation mode or representing an external lifecycle command.
-    /// Concurrent and reentrant callers join the same operation. Cleanup and retained
-    /// run failures are propagated; multiple failures are reported together.
+    /// Concurrent and reentrant callers join the same operation. Cleanup, retained run
+    /// and Start observer failures are propagated; multiple failures are reported together.
     /// </summary>
     public Task ShutdownAsync()
     {
@@ -58,6 +61,7 @@ public sealed partial class SimulatorSession
     private async Task ShutdownCoreAsync()
     {
         Task[] runs = [];
+        Exception[] observerFailures = [];
         var failures = new List<Exception>();
         try
         {
@@ -75,6 +79,7 @@ public sealed partial class SimulatorSession
             finally
             {
                 runs = _runTasks.ToArray();
+                observerFailures = _startObserverFailures.ToArray();
                 _gate.Release();
             }
         }
@@ -82,6 +87,7 @@ public sealed partial class SimulatorSession
         {
             failures.Add(ex);
         }
+        failures.AddRange(observerFailures);
 
         // A run may be waiting for the gate; never join it while holding that gate.
         var joined = Task.WhenAll(runs);
@@ -92,6 +98,19 @@ public sealed partial class SimulatorSession
                 failures.AddRange(aggregate.Flatten().InnerExceptions);
             else
                 failures.Add(ex);
+        }
+
+        Task<CommandResponse>? reset;
+        lock (_deinitializationGate) reset = _activeReset;
+        if (reset is not null)
+        {
+            try
+            {
+                var response = await reset.ConfigureAwait(false);
+                if (!response.Accepted && response.ErrorCode == CommandErrorCodes.CleanupFailed)
+                    failures.Add(new InvalidOperationException(response.Message));
+            }
+            catch (Exception ex) { failures.Add(ex); }
         }
 
         if (failures.Count == 1)

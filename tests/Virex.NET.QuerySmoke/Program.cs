@@ -28,6 +28,17 @@ internal static class Program
         {
             using var http = new HttpClient { BaseAddress = new Uri(prefix) };
             var client = new VirexRestClient(http);
+            Console.WriteLine(System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription);
+            foreach (var name in new[] { " source / 零 value ", " factory.extra / Δ? ", " / 零+&?%🚀 " })
+            {
+                using (var value = JsonDocument.Parse("0"))
+                    await session.ConfigureLiveDataSourceAsync(name, "integer", value.RootElement);
+                using var response = await http.GetAsync(RestRoutes.DataSourceValue(name));
+                response.EnsureSuccessStatusCode();
+                var actual = ProtocolJson.Deserialize<DataSourceValue>(await response.Content.ReadAsStringAsync())!;
+                Require(actual.Name == name, "HTTP exact UTF-8 name");
+                Require((await client.ReadDataSourceAsync(name)).Name == name, "SDK exact UTF-8 name");
+            }
             Require((await client.GetRecipesAsync()).Count >= 2, "Recipe catalog");
             try
             {
@@ -84,6 +95,15 @@ internal static class Program
                 Require(error.StatusCode == 410, "Deleted result");
             }
             Require((await client.GetStatusAsync()).State == SystemStates.Ready && !(await client.GetErrorAsync()).HasError, "Read-only errors");
+            var notifications = new List<string>();
+            session.ProductInfoChanged += (_, info) => notifications.Add(info.WaferID);
+            session.StatusChanged += (_, status) => notifications.Add(status.State);
+            var product = await client.GetProductInfoAsync();
+            product.WaferID = "W2";
+            Require((await client.StartAsync(new SystemStartRequest { ProductInfo = product, RunMode = ControlRunModes.Continue })).Accepted, "Start with product");
+            Require(notifications.Count == 2 && notifications[0] == "W2" && notifications[1] == SystemStates.Running, "Start product before Running");
+            Require((await client.GetProductInfoAsync()).WaferID == "W2", "Start product readback");
+            Require((await client.StopAsync()).Accepted, "Stop");
             Require((await client.DeinitializeAsync()).Accepted, "Legacy Deinitialize");
             Console.WriteLine("PASS: runtime=" + Environment.Version + "; four REST queries, errors and legacy flow.");
             return 0;

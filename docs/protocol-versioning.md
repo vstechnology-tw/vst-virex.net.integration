@@ -1,4 +1,6 @@
-# Version
+﻿# Version
+
+For 2.4.0, use [release acceptance](candidate-acceptance.md) and the `samples/csharp-sdk-24` for REST commands/queries, exact-name TCP subscriptions, live/explicit result sources and two-stage recovery. Earlier version notes below describe historical capabilities; old SDK/wire compatibility is not a required 2.4.0 gate.
 
 Use semantic versioning for public package and protocol changes.
 
@@ -18,7 +20,7 @@ Use semantic versioning for public package and protocol changes.
 
 ## Version 2.3.0
 
-Adds public recipe/result queries, per-start inspectionMode, opt-in Local/Remote source policy, and correlated captureReady/captureCompleted events. The simulator window exposes these operations, keeps omission/default behavior, and joins its owned runs on close. Contracts/Client remain netstandard2.0; Simulator builds remain net48, net8.0-windows and net10.0-windows.
+Adds public recipe/result queries, per-start inspectionMode, opt-in Local/Remote source policy, and correlated captureReady/captureCompleted events. The simulator window exposes these operations, keeps omission/default behavior, and joins its owned runs on close. Version 2.4.0 supports .NET 10 only: Contracts/Client target net10.0 and the Simulator targets net10.0-windows. .NET Framework, .NET Standard and .NET 8 consumers must stay on an earlier release or move to .NET 10.
 
 ## Published release notes
 

@@ -42,7 +42,6 @@ jobs:
         uses: actions/setup-dotnet@v5
         with:
           dotnet-version: |
-            8.0.x
             10.0.x
 
       - name: Resolve release metadata
@@ -119,16 +118,6 @@ jobs:
           $publishRoot = $env:PUBLISH_ROOT
 
           $builds = @(
-            @{
-              Framework = "net48"
-              Output = Join-Path $publishRoot "Virex.NET.Simulator-v$version-net48-win-x64"
-              Args = @("-f", "net48")
-            },
-            @{
-              Framework = "net8.0-windows"
-              Output = Join-Path $publishRoot "Virex.NET.Simulator-v$version-net8.0-windows-win-x64-self-contained"
-              Args = @("-f", "net8.0-windows", "-r", "win-x64", "--self-contained", "true", "-p:PublishSingleFile=false")
-            },
             @{
               Framework = "net10.0-windows"
               Output = Join-Path $publishRoot "Virex.NET.Simulator-v$version-net10.0-windows-win-x64-self-contained"

@@ -1,4 +1,6 @@
-# 버전
+﻿# 버전
+
+2.4.0 [릴리스 검증(영문)](candidate-acceptance.md) 및 `samples/csharp-sdk-24`는 REST, 정확한 이름의 TCP 이벤트, 명시적 ResultId, Alarm 및 두 단계 복구를 사용합니다. 이전 SDK/wire 호환성은 2.4.0 필수 검증이 아닙니다.
 
 공개 패키지 및 프로토콜 변경에 시맨틱 버전 관리를 사용합니다.
 
@@ -18,7 +20,7 @@
 
 ## Version 2.3.0
 
-공개 recipe/result 조회, Start별 inspectionMode, opt-in Local/Remote 권한, 상관된 captureReady/captureCompleted를 추가합니다. 시뮬레이터 화면에서 조작할 수 있으며 생략된 기본 동작을 유지하고 종료 시 실행 완료를 기다립니다. Contracts/Client는 netstandard2.0, Simulator는 net48, net8.0-windows, net10.0-windows를 유지합니다.
+공개 recipe/result 조회, Start별 inspectionMode, opt-in Local/Remote 권한, 상관된 captureReady/captureCompleted를 추가합니다. 시뮬레이터 화면에서 조작할 수 있으며 생략된 기본 동작을 유지하고 종료 시 실행 완료를 기다립니다. 2.4.0은 .NET 10만 지원합니다. Contracts/Client는 net10.0, Simulator는 net10.0-windows를 대상으로 합니다. .NET Framework, .NET Standard 또는 .NET 8을 사용하는 경우 이전 버전을 유지하거나 .NET 10으로 전환하세요.
 
 ## 공개 릴리스 노트
 

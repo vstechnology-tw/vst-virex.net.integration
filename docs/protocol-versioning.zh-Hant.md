@@ -1,4 +1,6 @@
-# 版本
+﻿# 版本
+
+2.4.0 的REST 命令／查詢、完整名稱 TCP 訂閱、即時／明確結果來源與兩段復機，請使用 [版本驗收](candidate-acceptance.zh-Hant.md) 及 `samples/csharp-sdk-24`。下方早期版本說明保留歷史能力；舊 SDK／wire 相容性不是本輪必要 gate。
 
 公開套件與通訊協定變更使用語意化版本。
 
@@ -18,7 +20,7 @@
 
 ## Version 2.3.0
 
-新增公開 recipe/result 查詢、每次 Start 的 inspectionMode、opt-in Local/Remote 來源授權，以及可關聯的 captureReady/captureCompleted。模擬器介面提供這些操作，保留省略與預設行為，並在關閉時等待自己的執行排空。Contracts/Client 保持 netstandard2.0；Simulator 保持 net48、net8.0-windows、net10.0-windows。
+新增公開 recipe/result 查詢、每次 Start 的 inspectionMode、opt-in Local/Remote 來源授權，以及可關聯的 captureReady/captureCompleted。模擬器介面提供這些操作，保留省略與預設行為，並在關閉時等待自己的執行排空。2.4.0 只支援 .NET 10：Contracts/Client 目標為 net10.0，Simulator 為 net10.0-windows。使用 .NET Framework、.NET Standard 或 .NET 8 的程式請留在舊版，或升級到 .NET 10。
 
 ## 已發布版本說明
 
