@@ -71,7 +71,9 @@ public sealed class SimulatorCoreStateMachineTests
         Assert.True(start.Accepted);
         Assert.Equal(SystemStates.Running, start.State);
 
-        await Task.Delay(TimeSpan.FromMilliseconds(2200));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (session.Results.Length < 2)
+            await Task.Delay(25, timeout.Token);
 
         Assert.Equal(SystemStates.Running, session.Status.State);
         Assert.True(session.Results.Length >= 2);
