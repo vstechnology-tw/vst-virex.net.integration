@@ -63,6 +63,7 @@ public sealed class VirexEventSubscription : IDisposable
     private readonly EventSubscriptionScope _scope;
     private readonly int _timeoutMs;
     private NetworkStream? _stream;
+    private Socket? _receivingSocket;
     private CancellationTokenRegistration _registration;
     private TaskCompletionSource<EventSubscriptionResponse>? _reply;
     private string? _replyId;
@@ -134,9 +135,13 @@ public sealed class VirexEventSubscription : IDisposable
                 subscription._identity = response;
                 break;
             }
-            token.ThrowIfCancellationRequested();
-            timeout.Token.ThrowIfCancellationRequested();
             closeOnTimeout.Dispose();
+            timeout.Token.ThrowIfCancellationRequested();
+            lock (subscription._deliveryGate)
+            {
+                token.ThrowIfCancellationRequested();
+                subscription._receivingSocket = subscription._client.Client;
+            }
             subscription._completion = subscription.ReceiveAsync();
             return subscription;
         }
@@ -252,7 +257,16 @@ public sealed class VirexEventSubscription : IDisposable
                 }
             }
         }
-        finally { Dispose(); }
+        finally
+        {
+            Dispose();
+            Task drained;
+            lock (_deliveryGate)
+                drained = _pendingOperations == 0 ? Task.CompletedTask
+                    : (_drained ??= new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+            await drained.ConfigureAwait(false);
+            _client.Dispose();
+        }
     }
 
     private void Issue(string code, string message, string raw)
@@ -279,8 +293,14 @@ public sealed class VirexEventSubscription : IDisposable
             {
                 _disposed = true;
                 _stop.Cancel();
-                _client.Dispose();
                 _reply?.TrySetCanceled();
+                if (_receivingSocket is { } socket)
+                {
+                    try { if (socket.Connected) socket.Shutdown(SocketShutdown.Both); }
+                    catch (SocketException) { }
+                    finally { socket.Dispose(); }
+                }
+                else _client.Dispose();
             }
         }
         // A cancellation callback on another thread may be waiting for the delivery lock.
@@ -299,11 +319,6 @@ public sealed class VirexEventSubscription : IDisposable
         try { await _completion.ConfigureAwait(false); }
         finally
         {
-            Task drained;
-            lock (_deliveryGate)
-                drained = _pendingOperations == 0 ? Task.CompletedTask
-                    : (_drained ??= new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
-            await drained.ConfigureAwait(false);
             _registration.Dispose();
             _commands.Dispose();
             _stop.Dispose();
