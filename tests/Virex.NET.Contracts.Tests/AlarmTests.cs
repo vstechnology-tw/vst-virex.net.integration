@@ -344,6 +344,63 @@ public sealed class AlarmTests
         Assert.Equal(SystemStates.Ready, (await fixture.Client.InitializeAsync()).State);
     }
     [Fact]
+    public async Task CleanupFailurePublishesTheSameFinalErrorThatRestReports()
+    {
+        await using var fixture = await PublicTransportFixture.CreateAsync(false);
+        fixture.Session.ConfigureEvents("cleanup-errors", ["test.Barrier"]);
+        await fixture.Client.InitializeAsync();
+        fixture.Session.ConfigureDeinitializeFailures(1, "synthetic cleanup failure");
+
+        var published = await PublishedErrorsAsync(fixture, () => fixture.Client.ResetAsync());
+
+        Assert.Equal([SystemStates.Deinitializing, SystemStates.Faulted], published.Select(error => error.State));
+        Assert.Equal([RecoveryActions.Deinitialize, RecoveryActions.Reset], published.Select(error => error.RecoveryAction));
+        Assert.Equal(ProtocolJson.Serialize(await fixture.Client.GetErrorAsync()), ProtocolJson.Serialize(published[^1]));
+    }
+    [Fact]
+    public async Task CleanupFailureAfterADiagnosticErrorPublishesTheFaultedSnapshot()
+    {
+        await using var fixture = await PublicTransportFixture.CreateAsync(false);
+        fixture.Session.ConfigureEvents("cleanup-errors", ["test.Barrier"]);
+        await fixture.Client.InitializeAsync();
+        fixture.Session.EmitError("diagnostic error");
+        fixture.Session.ConfigureDeinitializeFailures(1, "synthetic cleanup failure");
+
+        var published = await PublishedErrorsAsync(fixture, () => fixture.Client.ResetAsync());
+
+        Assert.Equal(SystemStates.Faulted, Assert.Single(published).State);
+        Assert.Equal(ProtocolJson.Serialize(await fixture.Client.GetErrorAsync()), ProtocolJson.Serialize(published[0]));
+    }
+    [Fact]
+    public async Task CleanupFailureDoesNotRepeatAnUnchangedFaultedError()
+    {
+        await using var fixture = await PublicTransportFixture.CreateAsync(false);
+        fixture.Session.ConfigureEvents("cleanup-errors", ["test.Barrier"]);
+        await fixture.Client.InitializeAsync();
+        await fixture.Session.SimulateAcquisitionFaultAsync("source fault");
+        fixture.Session.ConfigureDeinitializeFailures(1, "synthetic cleanup failure");
+        var before = ProtocolJson.Serialize(await fixture.Client.GetErrorAsync());
+
+        var published = await PublishedErrorsAsync(fixture, () => fixture.Client.ResetAsync());
+
+        Assert.Empty(published);
+        Assert.Equal(before, ProtocolJson.Serialize(await fixture.Client.GetErrorAsync()));
+    }
+    private static async Task<ErrorInfo[]> PublishedErrorsAsync(PublicTransportFixture fixture, Func<Task> failingCleanup)
+    {
+        var errors = new ConcurrentQueue<ErrorInfo>();
+        var drained = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var subscription = await fixture.Client.TcpEvents.SubscribeAsync(["errorChanged", "test.Barrier"], value =>
+        {
+            if (value.Name == "test.Barrier") drained.TrySetResult();
+            else errors.Enqueue(ProtocolJson.Deserialize<ErrorInfo>(value.Payload.GetRawText())!);
+        });
+        Assert.Equal(409, (await Assert.ThrowsAsync<VirexClientException>(failingCleanup)).StatusCode);
+        fixture.Session.EmitEvent("test.Barrier", "{}");
+        await drained.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        return errors.ToArray();
+    }
+    [Fact]
     public async Task ResetStopsRunningWorkAndRequiresExplicitInitialization()
     {
         await using var fixture = await PublicTransportFixture.CreateAsync(false);

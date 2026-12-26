@@ -26,6 +26,7 @@ public sealed partial class SimulatorSession
     private string? _recoveryPhase;
     private string? _recoveryDetails;
     private string? _recoveryErrorCode;
+    private string? _publishedError;
 
     public SimulatorSession(string? resultRootDirectory = null)
     {
@@ -244,6 +245,7 @@ public sealed partial class SimulatorSession
         {
             if (!Error.HasError) SetError(failureMessage);
             await FireAsync(SimulatorTrigger.Fault).ConfigureAwait(false);
+            SetError(Error.Message);
             if (command != "Reset" && !_shutdownRequested)
                 PublishAlarm(_alarmSources[CleanupAlarmName], failureMessage, null);
             return Reject(
@@ -564,9 +566,12 @@ public sealed partial class SimulatorSession
         lock (_eventGate)
         {
             // One actual public value change feeds both generic and typed transports.
-            var changed = ProtocolJson.Serialize(Error) != ProtocolJson.Serialize(next);
+            // Transitions update Error in place, so an active error is also compared with what was last published.
+            var value = ProtocolJson.Serialize(next);
+            var changed = ProtocolJson.Serialize(Error) != value || (next.HasError && _publishedError != value);
             Error = next;
             if (!changed) return;
+            _publishedError = value;
             LogEvent("errorChanged", next);
             ErrorChanged?.Invoke(this, next);
         }
