@@ -10,7 +10,7 @@
 | `defect` | 通知實際一般瑕疵，不單獨鎖成硬體故障。 |
 | `criticalDefect` | 分別通知關鍵瑕疵，由 Machine 決定是否停止整機。 |
 
-`POST /api/system/reset`／`client.ResetAsync()` 先停止工作，等待取消的合成 run task，再由同一 session 擁有者沿用 Deinitialize 清理。並發 Reset 共用一次清理；同時到達的 Deinitialize 也加入該清理。成功只回 `Uninitialized`。在此狀態重複 Reset 不再執行清理。清理失敗回 HTTP 409、`accepted=false`、`cleanup_failed` 與 `Faulted`。復機期間的新故障不會被較早 Reset 清除。Reset 不續跑舊工作。
+`POST /api/system/reset`／`client.ResetAsync()` 先停止工作，等待取消的合成 run task，再由同一 session 擁有者沿用 Deinitialize 清理。並發 Reset 共用一次清理；同時到達的 Deinitialize 也加入該清理。成功只回 `Uninitialized`。在此狀態重複 Reset 不再執行清理。清理失敗回 HTTP 409、`accepted=false`、`cleanup_failed` 與 `Faulted`。同一筆執行失敗只由一次 Reset 回報，再次 Reset 即可復原；host 關閉時仍會回報該失敗。復機期間的新故障不會被較早 Reset 清除。Reset 不續跑舊工作。
 
 接著必須明確呼叫 `InitializeAsync()`。只有初始化真正完成才回 `Ready`。Running 中 Reset 也會取消原工作。啟用操作權管理時，Local 拒絕 external Reset，回 `operation_not_allowed`，不停止工作，也不清除故障或 Recipe。查詢與模式切換仍可用。
 

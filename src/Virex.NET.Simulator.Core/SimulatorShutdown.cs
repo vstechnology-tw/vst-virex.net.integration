@@ -7,6 +7,8 @@ public sealed partial class SimulatorSession
 {
     private readonly object _shutdownGate = new object();
     private readonly List<Task> _runTasks = new List<Task>();
+    // Unsuccessful runs already reported by Reset. They stay in _runTasks for host shutdown.
+    private readonly HashSet<Task> _runFailuresReportedByReset = new HashSet<Task>();
     private readonly List<Exception> _startObserverFailures = new List<Exception>();
     private volatile bool _shutdownRequested;
     private Task? _shutdownTask;

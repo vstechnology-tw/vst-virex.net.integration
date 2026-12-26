@@ -172,7 +172,7 @@ public sealed partial class SimulatorSession
                 await StopUnderGateAsync(new SystemStopRequest { Reason = "Reset requested." }).ConfigureAwait(false);
             StopActiveRunTimers();
             InvalidateCapture();
-            runs = _runTasks.ToArray();
+            runs = _runTasks.Where(run => !_runFailuresReportedByReset.Contains(run)).ToArray();
             if (!CanFire(SimulatorTrigger.Deinitialize)) return ResetResponse(Reject("Reset"));
             // Keep admission closed while joining cancelled callbacks outside _gate.
             await FireAsync(SimulatorTrigger.Deinitialize).ConfigureAwait(false);
@@ -186,6 +186,8 @@ public sealed partial class SimulatorSession
         {
             if (runFailure is not null)
             {
+                // Report each run failure once; otherwise no later Reset could ever recover.
+                _runFailuresReportedByReset.UnionWith(runs.Where(run => run.Status != TaskStatus.RanToCompletion));
                 var message = RecoveryMessageSanitizer.Sanitize(runFailure.Message) ?? "Simulator run cleanup failed.";
                 BeginRecovery(message, "cleanup", "Faulted", CommandErrorCodes.CleanupFailed);
                 if (CanFire(SimulatorTrigger.Fault)) await FireAsync(SimulatorTrigger.Fault).ConfigureAwait(false);

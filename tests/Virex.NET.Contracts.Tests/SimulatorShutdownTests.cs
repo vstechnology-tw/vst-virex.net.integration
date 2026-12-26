@@ -1,4 +1,4 @@
-using Virex.NET.Contracts;
+﻿using Virex.NET.Contracts;
 using Virex.NET.Simulator.Core;
 
 namespace Virex.NET.Contracts.Tests;
@@ -146,6 +146,36 @@ public sealed class SimulatorShutdownTests
     }
 
     [Fact]
+    public async Task ReportedRunFailureDoesNotBlockLaterResetsAndIsStillReportedAtShutdown()
+    {
+        var session = new SimulatorSession();
+        var failure = new InvalidOperationException("A simulated capture subscriber failed.");
+        await FaultContinuousRunAsync(session, failure);
+
+        var reported = await session.ResetAsync();
+        Assert.False(reported.Accepted);
+        Assert.Equal(CommandErrorCodes.CleanupFailed, reported.ErrorCode);
+        Assert.Equal(SimulatorState.Faulted, session.State);
+
+        var retry = await session.ResetAsync();
+        Assert.True(retry.Accepted, retry.Message);
+        Assert.Equal(SimulatorState.Uninitialized, session.State);
+        Assert.False(session.Error.HasError);
+
+        var later = new InvalidOperationException("A later capture subscriber failed.");
+        await FaultContinuousRunAsync(session, later);
+        var laterReport = await session.ResetAsync();
+        Assert.False(laterReport.Accepted);
+        Assert.Equal(CommandErrorCodes.CleanupFailed, laterReport.ErrorCode);
+        Assert.Contains(later.Message, laterReport.Message);
+        Assert.True((await session.ResetAsync()).Accepted);
+
+        var shutdown = await Assert.ThrowsAsync<AggregateException>(
+            () => session.ShutdownAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(new Exception[] { failure, later }, shutdown.InnerExceptions);
+    }
+
+    [Fact]
     public async Task HostShutdownReportsStartObserverFailuresWithoutRejectingStartOrReset()
     {
         var session = new SimulatorSession();
@@ -201,6 +231,8 @@ public sealed class SimulatorShutdownTests
     private static async Task FaultContinuousRunAsync(SimulatorSession session, Exception failure)
     {
         Assert.True((await session.InitializeAsync()).Accepted);
+        var field = typeof(SimulatorSession).GetField("_runTasks", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var earlierRuns = ((List<Task>)field.GetValue(session)!).ToArray();
         EventHandler<CaptureCompletedInfo> failCapture = (_, _) => throw failure;
         session.CaptureCompleted += failCapture;
         try
@@ -210,8 +242,7 @@ public sealed class SimulatorShutdownTests
                 RunMode = ControlRunModes.Continue, InspectionMode = InspectionModes.CaptureOnly,
             })).Accepted);
             // Observe the real background task, so the following Start cannot race fault completion.
-            var field = typeof(SimulatorSession).GetField("_runTasks", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
-            var run = Assert.Single((List<Task>)field.GetValue(session)!);
+            var run = Assert.Single(((List<Task>)field.GetValue(session)!).Except(earlierRuns));
             var reported = await Assert.ThrowsAsync<InvalidOperationException>(() => run.WaitAsync(TimeSpan.FromSeconds(5)));
             Assert.Same(failure, reported);
         }
