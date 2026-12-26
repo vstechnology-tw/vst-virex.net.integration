@@ -2,11 +2,11 @@
 
 2.4.0 公開契約包含 [完整名稱事件清單與訂閱](event-subscriptions.md)、[即時值與明確結果來源](data-sources.zh-Hant.md)，以及 [Alarm 清單與兩段復機](alarms.zh-Hant.md)。命令／查詢使用 REST；這些事件訂閱使用 TCP/NDJSON。舊 samples 保留為 transport 示範。固定等待時間不能證明可取像，舊 SDK／wire 相容性也不是本輪必要 gate。
 
-Contracts／Client 保持 netstandard2.0；Simulator 提供 net48 與 net10.0-windows。Build 只證明目標可以編譯。每項 runtime check 分別記錄 target framework、RuntimeInformation.FrameworkDescription、Environment.Version 與实际載入 binary SHA256。缺 reference assemblies、desktop SDK 或原生 runtime 時保留精確限制，不能補成 PASS，也不安裝 runtime 或隱藏環境失敗。
+Contracts／Client 目標為 net10.0，Simulator 為 net10.0-windows，只支援 .NET 10。Build 只證明目標可以編譯。每項 runtime check 分別記錄 target framework、RuntimeInformation.FrameworkDescription、Environment.Version 與实际載入 binary SHA256。缺 desktop SDK 或原生 runtime 時保留精確限制，不能補成 PASS，也不安裝 runtime 或隱藏環境失敗。
 
 套件、Simulator 與文件使用同一乾淨 source commit。兩個正式套件均使用不帶後綴的 `2.4.0`，並核對 Client 的 nuspec 相依版本為 Contracts 2.4.0。本機驗證的套件與快取須和共用來源及快取隔離。
 
-執行 `dotnet test Virex.NET.Integration.slnx`，建置兩個 netstandard2.0 library 與三個 Simulator targets，並對各目標產物執行適用 SDK／REST／TCP 檢查。保留 commands、exit codes、原始失敗、TRX 與实际 outcomes。非法值、未知／不可用／缺值來源、取消、失敗及晚到工作都需要行為證據，hash 或 build 不能代替測試。
+執行 `dotnet test Virex.NET.Integration.slnx`，建置兩個 library 與 Simulator，並對產物執行適用 SDK／REST／TCP 檢查。保留 commands、exit codes、原始失敗、TRX 與实际 outcomes。非法值、未知／不可用／缺值來源、取消、失敗及晚到工作都需要行為證據，hash 或 build 不能代替測試。
 
 `samples/csharp-sdk-24` 刻意不加入 source solution。它使用指定的待驗套件 還原，再獨立驗證 consumer。這使完整 solution gate 可在打包前重現；不需更改全域 NuGet 設定，也不使用 Client／Contracts ProjectReference。
 

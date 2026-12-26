@@ -1,7 +1,7 @@
-<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFrameworks>net48;net10.0-windows</TargetFrameworks>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <RootNamespace>Virex.NET.Simulator.WPF</RootNamespace>
     <AssemblyName>Virex.NET.Simulator.WPF</AssemblyName>
@@ -10,7 +10,6 @@
   <ItemGroup>
     <PackageReference Include="Mediator.SourceGenerator" PrivateAssets="all" />
     <PackageReference Include="MQTTnet" />
-    <PackageReference Include="System.Text.Json" />
     <ProjectReference Include="..\Virex.NET.Contracts\Virex.NET.Contracts.csproj" />
     <ProjectReference Include="..\Virex.NET.Simulator.Core\Virex.NET.Simulator.Core.csproj" />
   </ItemGroup>

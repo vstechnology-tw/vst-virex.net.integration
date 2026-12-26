@@ -20,7 +20,7 @@
 
 ## Version 2.3.0
 
-공개 recipe/result 조회, Start별 inspectionMode, opt-in Local/Remote 권한, 상관된 captureReady/captureCompleted를 추가합니다. 시뮬레이터 화면에서 조작할 수 있으며 생략된 기본 동작을 유지하고 종료 시 실행 완료를 기다립니다. Contracts/Client는 netstandard2.0, Simulator는 net48 및 net10.0-windows를 대상으로 합니다. 2.4.0에서는 .NET 8용 시뮬레이터를 제공하지 않으며 .NET 8에서 테스트하지 않습니다.
+공개 recipe/result 조회, Start별 inspectionMode, opt-in Local/Remote 권한, 상관된 captureReady/captureCompleted를 추가합니다. 시뮬레이터 화면에서 조작할 수 있으며 생략된 기본 동작을 유지하고 종료 시 실행 완료를 기다립니다. 2.4.0은 .NET 10만 지원합니다. Contracts/Client는 net10.0, Simulator는 net10.0-windows를 대상으로 합니다. .NET Framework, .NET Standard 또는 .NET 8을 사용하는 경우 이전 버전을 유지하거나 .NET 10으로 전환하세요.
 
 ## 공개 릴리스 노트
 

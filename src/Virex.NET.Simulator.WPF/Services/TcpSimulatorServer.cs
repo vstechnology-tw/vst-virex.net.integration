@@ -306,19 +306,11 @@ public sealed class TcpSimulatorServer
 
     private Task<TcpClient> AcceptTcpClientAsync(CancellationToken token)
     {
-#if NET48
-        return _listener!.AcceptTcpClientAsync();
-#else
         return _listener!.AcceptTcpClientAsync(token).AsTask();
-#endif
     }
 
     private static Task<string?> ReadLineAsync(StreamReader reader, CancellationToken token)
     {
-#if NET48
-        return reader.ReadLineAsync();
-#else
         return reader.ReadLineAsync(token).AsTask();
-#endif
     }
 }

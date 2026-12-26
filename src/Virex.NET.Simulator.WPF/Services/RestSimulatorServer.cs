@@ -163,11 +163,7 @@ public sealed class RestSimulatorServer
                     await JsonAsync(context, await _session.GetCurrentResultAsync().ConfigureAwait(false)).ConfigureAwait(false);
                 else
                 {
-#if NET10_0_OR_GREATER
                     var resultId = Uri.UnescapeDataString(path.AsSpan(RestRoutes.ApiResults.Length + 1));
-#else
-                    var resultId = Uri.UnescapeDataString(path.Substring(RestRoutes.ApiResults.Length + 1));
-#endif
                     await JsonAsync(context, await _session.GetResultDetailAsync(resultId).ConfigureAwait(false)).ConfigureAwait(false);
                 }
             }
@@ -265,7 +261,7 @@ public sealed class RestSimulatorServer
 
     private static NameValueCollection ReadUtf8Query(string rawUrl)
     {
-        // HttpListener.QueryString on .NET Framework uses ContentEncoding (Windows-1252 by default).
+        // HttpListener.QueryString decodes with the request ContentEncoding.
         // Public source names are UTF-8 URL components and must not depend on the request body charset.
         // Request.Url is rebuilt from the operating system's parsed URL, so only RawUrl keeps the exact escapes.
         var query = new NameValueCollection(StringComparer.Ordinal);
@@ -363,10 +359,6 @@ public sealed class RestSimulatorServer
 
     private static Task WriteResponseAsync(Stream stream, byte[] bytes)
     {
-#if NET48
-        return stream.WriteAsync(bytes, 0, bytes.Length);
-#else
         return stream.WriteAsync(bytes, CancellationToken.None).AsTask();
-#endif
     }
 }

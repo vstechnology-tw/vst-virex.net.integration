@@ -103,7 +103,7 @@ public sealed class VirexEventSubscription : IDisposable
         if (copy.Length == 0 || copy.Any(string.IsNullOrWhiteSpace)) throw new ArgumentException("At least one complete event name is required.", nameof(names));
         if (scope?.WorkspaceScope is { IsValid: false }) throw new ArgumentException("Workspace scope is incomplete.", nameof(scope));
         var subscription = new VirexEventSubscription(reader, options, copy, onEvent, onIssue, scope);
-        // Lifetime cancellation closes .NET Framework blocking reads too.
+        // Lifetime cancellation closes the socket and ends pending reads.
         subscription._registration = token.Register(subscription.Dispose);
         using var timeout = new CancellationTokenSource(subscription._timeoutMs);
         using var closeOnTimeout = timeout.Token.Register(subscription._client.Dispose);

@@ -31,7 +31,7 @@ public sealed partial class VirexTcpEventClient
     public async Task RunAsync(CancellationToken cancellationToken = default)
     {
         using var client = new TcpClient();
-        // .NET Framework NetworkStream reads do not interrupt on token cancellation.
+        // Closing the socket on cancellation ends connect and read together.
         using var registration = cancellationToken.Register(client.Dispose);
         try
         {

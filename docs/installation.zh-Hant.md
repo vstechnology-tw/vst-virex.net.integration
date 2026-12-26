@@ -12,12 +12,11 @@
 
 [下載 Virex.NET Simulator v2.4.0](https://github.com/vstechnology-tw/vst-virex.net.integration/releases/tag/v2.4.0)
 
-每個 ZIP 都包含 `Virex.NET.Simulator.WPF.exe`。請依照目標環境選擇套件：
+ZIP 內含 `Virex.NET.Simulator.WPF.exe` 與所需的 .NET 10 執行環境：
 
 | 檔案 | Runtime | 使用時機 |
 | --- | --- | --- |
-| [`Virex.NET.Simulator-v2.4.0-net48-win-x64.zip`](https://github.com/vstechnology-tw/vst-virex.net.integration/releases/download/v2.4.0/Virex.NET.Simulator-v2.4.0-net48-win-x64.zip) | .NET Framework 4.8 | 目標 Windows 已安裝 .NET Framework 4.8 時使用。 |
-| [`Virex.NET.Simulator-v2.4.0-net10.0-windows-win-x64-self-contained.zip`](https://github.com/vstechnology-tw/vst-virex.net.integration/releases/download/v2.4.0/Virex.NET.Simulator-v2.4.0-net10.0-windows-win-x64-self-contained.zip) | .NET 10 Windows | 需要驗證最新支援 Windows target 時使用。 |
+| [`Virex.NET.Simulator-v2.4.0-net10.0-windows-win-x64-self-contained.zip`](https://github.com/vstechnology-tw/vst-virex.net.integration/releases/download/v2.4.0/Virex.NET.Simulator-v2.4.0-net10.0-windows-win-x64-self-contained.zip) | .NET 10 Windows | 用於 64 位元 Windows，不必另外安裝 .NET。 |
 
 下載後：
 
@@ -47,7 +46,7 @@ dotnet add package Virex.NET.Client --version 2.4.0
 dotnet add package Virex.NET.Contracts --version 2.4.0
 ```
 
-`Virex.NET.Client` 與 `Virex.NET.Contracts` 目標框架為 `netstandard2.0`。
+`Virex.NET.Client` 與 `Virex.NET.Contracts` 目標框架為 `net10.0`。
 
 ## 下一步
 

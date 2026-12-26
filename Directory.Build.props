@@ -7,10 +7,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <VersionPrefix>2.4.0</VersionPrefix>
-    <RollForward>LatestMajor</RollForward>
-  </PropertyGroup>
-
-  <PropertyGroup Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework'">
-    <ImplicitUsings>false</ImplicitUsings>
+    <RollForward>LatestMinor</RollForward>
   </PropertyGroup>
 </Project>

@@ -16,6 +16,6 @@ REST／TCP／MQTT 一律視為外部來源，loopback 亦同；payload 提供 so
 
 REST 非法模式／payload 為400、來源／狀態拒絕為409；TCP 切換回覆 commandResponse 含 requestId 與套用快照；MQTT 沿用 correlationId 回覆。模式省略、null、空白、未知、大小寫不同皆拒絕。TCP／MQTT 新增 operationModeChanged；事件為即時通知，重連後須查詢目前模式。
 
-VirexClient／VirexRestClient／VirexTcpEventClient／VirexMqttCommandClient 新增 GetOperationModeAsync、SetOperationModeAsync，保留原簽名與 netstandard2.0。
+VirexClient／VirexRestClient／VirexTcpEventClient／VirexMqttCommandClient 新增 GetOperationModeAsync、SetOperationModeAsync，保留原簽名，目標為 net10.0。
 
 Simulator Core 以 `new SimulatorSession(root, operationManagementEnabled: true)` 啟用；可信主機用 *FromSourceAsync 與 OperationSource.Local，非法來源 enum 拒絕。原 constructor 維持停用。Simulator 執行檔使用 `--manage-operation-mode` 啟用，既有按鈕透過本地入口；不新增模式 UI。真實 App 操作权／UI 接續 #282；本卡不定義 AML Ack、字串、EC 或 SV。

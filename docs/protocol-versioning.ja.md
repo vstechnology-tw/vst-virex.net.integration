@@ -20,7 +20,7 @@
 
 ## Version 2.3.0
 
-公開 recipe/result 照会、Start ごとの inspectionMode、opt-in Local/Remote 権限、相関付き captureReady/captureCompleted を追加します。シミュレーター画面で操作でき、省略時の動作を維持し、終了時に実行完了を待ちます。Contracts/Client は netstandard2.0、Simulator は net48 と net10.0-windows を対象とします。2.4.0 では .NET 8 版のシミュレーターを提供せず、.NET 8 でのテストも行いません。
+公開 recipe/result 照会、Start ごとの inspectionMode、opt-in Local/Remote 権限、相関付き captureReady/captureCompleted を追加します。シミュレーター画面で操作でき、省略時の動作を維持し、終了時に実行完了を待ちます。2.4.0 は .NET 10 のみをサポートします。Contracts/Client は net10.0、Simulator は net10.0-windows を対象とします。.NET Framework、.NET Standard、.NET 8 を使用する場合は以前のバージョンを継続するか、.NET 10 に移行してください。
 
 ## 公開済みリリースノート
 

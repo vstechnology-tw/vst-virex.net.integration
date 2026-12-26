@@ -12,12 +12,11 @@
 
 [Virex.NET Simulator v2.4.0 다운로드](https://github.com/vstechnology-tw/vst-virex.net.integration/releases/tag/v2.4.0)
 
-각 우편번호에는 `Virex.NET.Simulator.WPF.exe`가 포함되어 있습니다. 대상 환경에 따라 패키지를 선택하십시오:
+ZIP에는 `Virex.NET.Simulator.WPF.exe`와 .NET 10 런타임이 포함되어 있습니다.
 
 | 파일 | 런타임 | 사용 시기 |
 | --- | --- | --- |
-| [`Virex.NET.Simulator-v2.4.0-net48-win-x64.zip`](https://github.com/vstechnology-tw/vst-virex.net.integration/releases/download/v2.4.0/Virex.NET.Simulator-v2.4.0-net48-win-x64.zip) | .NET Framework 4.8 | 대상 Windows 시스템에 이미 .NET Framework 4.8이 설치된 경우에 사용합니다. |
-| [`Virex.NET.Simulator-v2.4.0-net10.0-windows-win-x64-self-contained.zip`](https://github.com/vstechnology-tw/vst-virex.net.integration/releases/download/v2.4.0/Virex.NET.Simulator-v2.4.0-net10.0-windows-win-x64-self-contained.zip) | .NET 10 윈도우 | 지원되는 최신 Windows 대상의 유효성을 검사해야 할 때 사용합니다. |
+| [`Virex.NET.Simulator-v2.4.0-net10.0-windows-win-x64-self-contained.zip`](https://github.com/vstechnology-tw/vst-virex.net.integration/releases/download/v2.4.0/Virex.NET.Simulator-v2.4.0-net10.0-windows-win-x64-self-contained.zip) | .NET 10 Windows | 64비트 Windows에서 사용합니다. .NET을 별도로 설치할 필요가 없습니다. |
 
 다운로드 후:
 
@@ -47,7 +46,7 @@ dotnet add package Virex.NET.Client --version 2.4.0
 dotnet add package Virex.NET.Contracts --version 2.4.0
 ```
 
-`Virex.NET.Client` 및 `Virex.NET.Contracts`는 `netstandard2.0`를 대상으로 합니다.
+`Virex.NET.Client` 및 `Virex.NET.Contracts`는 `net10.0`를 대상으로 합니다.
 
 ## 다음 단계
 

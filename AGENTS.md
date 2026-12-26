@@ -20,8 +20,8 @@ Not allowed:
 
 ## Compatibility
 
-- `Virex.NET.Contracts` and `Virex.NET.Client` target `netstandard2.0`.
-- `Virex.NET.Simulator.WPF` targets `.NET Framework 4.8` and `.NET 10 Windows`.
+- `Virex.NET.Contracts` and `Virex.NET.Client` target `net10.0`.
+- `Virex.NET.Simulator.WPF` targets `net10.0-windows`. Only .NET 10 is supported.
 - Samples can target modern .NET for easy local execution.
 
 ## Verification
@@ -32,7 +32,7 @@ Before claiming work is complete, run:
 dotnet test Virex.NET.Integration.slnx
 ```
 
-If `.NET Framework 4.8` reference assemblies or Windows desktop SDK support are missing, report the exact build failure instead of claiming success.
+If the .NET 10 SDK or Windows desktop SDK support is missing, report the exact build failure instead of claiming success.
 
 ## Agent skills
 
