@@ -163,6 +163,9 @@ public sealed class AtomicStartProductInfoTests
         Assert.Throws<JsonException>(() => CommandPayloadJson.ReadObject<SystemStartRequest>(json));
         Assert.Throws<JsonException>(() => CommandPayloadJson.ReadObject<MqttCommandRequest>(json));
         Assert.False(TcpSocketMessageParser.TryParse(json.Insert(1, "\"type\":\"start\","), out _, out _));
+        using var payload = JsonDocument.Parse(json);
+        var scoped = new ScopedControlRequest { Command = ScopedControlCommands.Start, Payload = payload.RootElement.Clone() };
+        Assert.Throws<JsonException>(() => ScopedControlJson.ReadPayload<SystemStartRequest>(scoped));
     }
 
     [Fact]

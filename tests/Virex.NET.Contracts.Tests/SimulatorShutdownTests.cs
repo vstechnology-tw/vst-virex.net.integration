@@ -146,6 +146,37 @@ public sealed class SimulatorShutdownTests
     }
 
     [Fact]
+    public async Task HostShutdownReportsStartObserverFailuresWithoutRejectingStartOrReset()
+    {
+        var session = new SimulatorSession();
+        Assert.True((await session.InitializeAsync()).Accepted);
+        var logFailure = new InvalidOperationException("A log observer failed.");
+        var eventFailure = new InvalidOperationException("An event observer failed.");
+        var productFailure = new InvalidOperationException("A product observer failed.");
+        session.Log += (_, text) =>
+        {
+            if (text.StartsWith("Event: productInfoChanged", StringComparison.Ordinal)) throw logFailure;
+        };
+        session.EventProduced += (_, value) =>
+        {
+            if (value.Name == "productInfoChanged") throw eventFailure;
+        };
+        session.ProductInfoChanged += (_, _) => throw productFailure;
+
+        Assert.True((await session.StartAsync(new SystemStartRequest
+        {
+            ProductInfo = new ProductInfo { WaferID = "W1" }, RunMode = ControlRunModes.Continue,
+            InspectionMode = InspectionModes.CaptureOnly,
+        })).Accepted);
+        Assert.True((await session.ResetAsync()).Accepted);
+
+        var shutdown = session.ShutdownAsync();
+        var reported = await Assert.ThrowsAsync<AggregateException>(() => shutdown.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(new Exception[] { logFailure, eventFailure, productFailure }, reported.InnerExceptions);
+        Assert.Same(shutdown, session.ShutdownAsync());
+    }
+
+    [Fact]
     public async Task HostShutdownPreservesBothStopAndRunFailures()
     {
         var session = new SimulatorSession();

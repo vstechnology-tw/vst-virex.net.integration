@@ -7,14 +7,15 @@ public sealed partial class SimulatorSession
 {
     private readonly object _shutdownGate = new object();
     private readonly List<Task> _runTasks = new List<Task>();
+    private readonly List<Exception> _startObserverFailures = new List<Exception>();
     private volatile bool _shutdownRequested;
     private Task? _shutdownTask;
 
     /// <summary>
     /// Permanently closes this session for its trusted host. Cancels and joins simulated
     /// runs without changing operation mode or representing an external lifecycle command.
-    /// Concurrent and reentrant callers join the same operation. Cleanup and retained
-    /// run failures are propagated; multiple failures are reported together.
+    /// Concurrent and reentrant callers join the same operation. Cleanup, retained run
+    /// and Start observer failures are propagated; multiple failures are reported together.
     /// </summary>
     public Task ShutdownAsync()
     {
@@ -58,6 +59,7 @@ public sealed partial class SimulatorSession
     private async Task ShutdownCoreAsync()
     {
         Task[] runs = [];
+        Exception[] observerFailures = [];
         var failures = new List<Exception>();
         try
         {
@@ -75,6 +77,7 @@ public sealed partial class SimulatorSession
             finally
             {
                 runs = _runTasks.ToArray();
+                observerFailures = _startObserverFailures.ToArray();
                 _gate.Release();
             }
         }
@@ -82,6 +85,7 @@ public sealed partial class SimulatorSession
         {
             failures.Add(ex);
         }
+        failures.AddRange(observerFailures);
 
         // A run may be waiting for the gate; never join it while holding that gate.
         var joined = Task.WhenAll(runs);

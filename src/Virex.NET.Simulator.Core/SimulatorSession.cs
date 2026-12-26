@@ -322,8 +322,6 @@ public sealed partial class SimulatorSession
             LogMessage("Start run mode: " + runMode);
 
             var acceptedProduct = (suppliedProduct ?? ProductInfo).Snapshot();
-            // Validate direct in-process callers by the same contract as transport ingress.
-            _ = CommandPayloadJson.ReadObject<ProductInfo>(ProtocolJson.Serialize(acceptedProduct));
             _activeRunProductInfo = acceptedProduct;
             _activeRunCondition = condition;
             _activeRunInspectionMode = request.InspectionMode;
@@ -866,6 +864,8 @@ public sealed partial class SimulatorSession
 
     private void LogMessage(string message) => Log?.Invoke(this, message);
 
+    // Called only while the existing session gate owns admission. Every observer is notified;
+    // failures are retained for host shutdown instead of failing an already admitted Start.
     private void NotifyStartObservers<T>(EventHandler<T>? observers, Func<T> snapshot)
     {
         if (observers is null) return;
@@ -873,7 +873,11 @@ public sealed partial class SimulatorSession
         {
             var value = snapshot();
             try { observer(this, value); }
-            catch (Exception error) { System.Diagnostics.Trace.TraceWarning("Start observer failed: {0}", error.GetType().Name); }
+            catch (Exception error)
+            {
+                _startObserverFailures.Add(error);
+                System.Diagnostics.Trace.TraceWarning("Start observer failed: {0}", error.GetType().Name);
+            }
         }
     }
 
