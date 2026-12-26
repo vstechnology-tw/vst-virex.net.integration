@@ -117,7 +117,7 @@ public sealed class RestSimulatorServer
             }
             else if (path == RestRoutes.ApiDataSourceValue)
             {
-                var query = ReadUtf8Query(context.Request.Url?.Query ?? string.Empty);
+                var query = ReadUtf8Query(context.Request.RawUrl ?? string.Empty);
                 if (context.Request.HttpMethod != "GET")
                 {
                     context.Response.Headers["Allow"] = "GET";
@@ -263,13 +263,15 @@ public sealed class RestSimulatorServer
         }
     }
 
-    private static NameValueCollection ReadUtf8Query(string rawQuery)
+    private static NameValueCollection ReadUtf8Query(string rawUrl)
     {
         // HttpListener.QueryString on .NET Framework uses ContentEncoding (Windows-1252 by default).
         // Public source names are UTF-8 URL components and must not depend on the request body charset.
+        // Request.Url is rebuilt from the operating system's parsed URL, so only RawUrl keeps the exact escapes.
         var query = new NameValueCollection(StringComparer.Ordinal);
-        if (rawQuery.Length == 0) return query;
-        foreach (var component in (rawQuery[0] == '?' ? rawQuery.Substring(1) : rawQuery).Split('&'))
+        var start = rawUrl.IndexOf('?');
+        if (start < 0 || start == rawUrl.Length - 1) return query;
+        foreach (var component in rawUrl.Substring(start + 1).Split('&'))
         {
             var separator = component.IndexOf('=');
             var key = separator < 0 ? component : component.Substring(0, separator);
