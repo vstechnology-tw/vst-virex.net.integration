@@ -1,6 +1,6 @@
 ﻿# RESTful API
 
-現在の 2.4.0 ソースは未公開の候補です。[候補の検証（英語）](candidate-acceptance.md) と `samples/csharp-sdk-24` は REST、完全一致 TCP イベント、明示的 ResultId、Alarm と二段階復旧を使用します。旧 SDK／wire の互換性は 2.4.0 の必須検証ではありません。
+2.4.0 の[リリース検証（英語）](candidate-acceptance.md) と `samples/csharp-sdk-24` は REST、完全一致 TCP イベント、明示的 ResultId、Alarm と二段階復旧を使用します。旧 SDK／wire の互換性は 2.4.0 の必須検証ではありません。
 
 バージョン 2.3.0 では `GET /api/recipes`、`GET /api/recipes/current`、`GET /api/recipes/current/parameters`、`GET /api/results/{resultId}` を追加します。[読み取り専用クエリの契約（英語）](read-only-queries.md)を参照してください。既存 API は互換性を維持します。
 

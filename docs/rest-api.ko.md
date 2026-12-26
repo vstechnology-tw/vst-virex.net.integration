@@ -1,6 +1,6 @@
 ﻿# RESTful API
 
-현재 2.4.0 소스는 미공개 후보입니다. [후보 검증(영문)](candidate-acceptance.md) 및 `samples/csharp-sdk-24`는 REST, 정확한 이름의 TCP 이벤트, 명시적 ResultId, Alarm 및 두 단계 복구를 사용합니다. 이전 SDK/wire 호환성은 2.4.0 필수 검증이 아닙니다.
+2.4.0 [릴리스 검증(영문)](candidate-acceptance.md) 및 `samples/csharp-sdk-24`는 REST, 정확한 이름의 TCP 이벤트, 명시적 ResultId, Alarm 및 두 단계 복구를 사용합니다. 이전 SDK/wire 호환성은 2.4.0 필수 검증이 아닙니다.
 
 2.3.0 버전은 `GET /api/recipes`, `GET /api/recipes/current`, `GET /api/recipes/current/parameters`, `GET /api/results/{resultId}`를 추가합니다. [읽기 전용 쿼리 계약(영문)](read-only-queries.md)을 참고하세요. 기존 API는 호환성을 유지합니다.
 

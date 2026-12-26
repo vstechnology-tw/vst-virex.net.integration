@@ -1,6 +1,6 @@
 # Live and result data sources
 
-The 2.4.0 candidate adds general REST data-source queries to Contracts, Client and Simulator. Each App publishes its own exact source names. The SDK accepts new names without a name enum or whitelist. Production App support needs the matching implementation and separate validation.
+Version 2.4.0 adds general REST data-source queries to Contracts, Client and Simulator. Each App publishes its own exact source names. The SDK accepts new names without a name enum or whitelist. Production App support needs the matching implementation and separate validation.
 
 | GET route | `VirexClient` / `VirexRestClient` method | Response |
 | --- | --- | --- |

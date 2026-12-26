@@ -1,6 +1,6 @@
 # 即時與結果資料來源
 
-2.4.0 候選在 Contracts、Client 與 Simulator 加入通用 REST 資料來源查詢。每個 App 公開自己的完整來源名稱。SDK 不使用名稱 enum 或白名單。真實 App 仍須實作對應 API 並另行驗證。
+2.4.0 在 Contracts、Client 與 Simulator 加入通用 REST 資料來源查詢。每個 App 公開自己的完整來源名稱。SDK 不使用名稱 enum 或白名單。真實 App 仍須實作對應 API 並另行驗證。
 
 | GET route | `VirexClient`／`VirexRestClient` 方法 | 回應 |
 | --- | --- | --- |

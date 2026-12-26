@@ -1,6 +1,6 @@
 ﻿# RESTful API
 
-目前 2.4.0 source 是尚未發布的候選。REST 命令／查詢、完整名稱 TCP 訂閱、即時／明確結果來源與兩段復機，請使用 [候選驗收](candidate-acceptance.zh-Hant.md) 及 `samples/csharp-sdk-24`。下方早期版本說明保留歷史能力；舊 SDK／wire 相容性不是本輪必要 gate。
+2.4.0 的REST 命令／查詢、完整名稱 TCP 訂閱、即時／明確結果來源與兩段復機，請使用 [版本驗收](candidate-acceptance.zh-Hant.md) 及 `samples/csharp-sdk-24`。下方早期版本說明保留歷史能力；舊 SDK／wire 相容性不是本輪必要 gate。
 
 `GET /api/alarms`、完整名稱 TCP 訂閱、`Faulted` 與 `POST /api/system/reset` 見 [Alarm 來源與兩段復機](alarms.zh-Hant.md)。
 

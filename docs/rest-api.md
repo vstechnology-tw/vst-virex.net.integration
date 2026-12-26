@@ -1,6 +1,6 @@
 ﻿# RESTful API
 
-The current 2.4.0 source is an unpublished candidate. Use [candidate acceptance](candidate-acceptance.md) and the `samples/csharp-sdk-24` for REST commands/queries, exact-name TCP subscriptions, live/explicit result sources and two-stage recovery. Earlier version notes below describe historical capabilities; old SDK/wire compatibility is not a required 2.4.0 gate.
+For 2.4.0, use [release acceptance](candidate-acceptance.md) and the `samples/csharp-sdk-24` for REST commands/queries, exact-name TCP subscriptions, live/explicit result sources and two-stage recovery. Earlier version notes below describe historical capabilities; old SDK/wire compatibility is not a required 2.4.0 gate.
 
 See [Alarm sources and two-stage recovery](alarms.md) for `GET /api/alarms`, exact-name TCP subscriptions, `Faulted`, and `POST /api/system/reset`.
 
